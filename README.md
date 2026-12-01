@@ -65,6 +65,12 @@ a Core Web Vitals panel.
 **Proposal mode.** A print-friendly findings page with a "copy findings as
 Markdown" button, so the results drop straight into a client proposal.
 
+## Documentation
+
+Detailed docs with screenshots (demo data) in [docs/README.md](docs/README.md): a tour of the
+dashboard, the exact rules behind every signal, the collector, share links and
+reports, operations and development.
+
 ## Tech stack
 
 - **Collector:** Python 3, `google-api-python-client`, APScheduler
