@@ -234,6 +234,17 @@ docker exec seo-cockpit-collector printenv SEO_REFRESH_TRIGGER_PATH        # sam
 
 ---
 
+## 1c-bis. Outreach leads (`config/leads.json`)
+
+The `/leads` page keeps prospects in `config/leads.json` (`SEO_LEADS_PATH`,
+default `/config/leads.json`) and uploaded demo files in `config/lead-demos/`,
+both in the same read-write `config/` mount. Dashboard-only: the collector
+never reads them, and nothing in the feature sends a message. The file holds
+phone numbers, so keep it out of git and include `config/` in your backups.
+`SEO_OUTREACH_SENDER` (optional) is the name the Serbian draft introduces.
+Both variables must also be pasted into the live compose file. See
+[docs/07-outreach.md](../docs/07-outreach.md).
+
 ## 1d. Client share links (`clients.deimos.agency`)
 
 A client gets a link like `https://clients.deimos.agency/share/<token>`. It

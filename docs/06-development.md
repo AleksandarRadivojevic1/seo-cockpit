@@ -19,7 +19,7 @@ collector/
   tests/            pytest, with recorded API fixtures
   sites.yaml        the site list
 app/                Next.js 16 dashboard
-  app/              routes: /, /site/[slug] (+ proposal, report, report/pdf), /sites/add, /sites/links,
+  app/              routes: /, /site/[slug] (+ proposal, report, report/pdf), /sites/add, /sites/links, /leads (+ [id], [id]/demo),
                     /share/[token] (+ live, report/pdf), /api/agent/digest
   lib/              db access (better-sqlite3, read-only), analysis/ (windows, signals, score, brand,
                     cannibalization, demand, serp, geography), report/, access + auth, share links
@@ -56,7 +56,7 @@ To exercise add-site, share links or "Run collection now", point the file
 variables at a scratch folder so nothing touches real config:
 
 ```bash
-SEO_USER_SITES_PATH=/tmp/sc/user-sites.json SEO_SHARE_LINKS_PATH=/tmp/sc/share-links.json \
+SEO_USER_SITES_PATH=/tmp/sc/user-sites.json SEO_SHARE_LINKS_PATH=/tmp/sc/share-links.json SEO_LEADS_PATH=/tmp/sc/leads.json \
 SEO_RUN_TRIGGER_PATH=/tmp/sc/run-now.json SEO_REFRESH_TRIGGER_PATH=/tmp/sc/refresh.json \
 SEO_ACCESSIBLE_PROPERTIES_PATH=/tmp/sc/accessible.json SEO_PUBLIC_BASE_URL=http://localhost:3000 \
 SEO_DB_PATH=/tmp/demo.db npm run dev

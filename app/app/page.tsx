@@ -148,6 +148,12 @@ export default async function Home() {
           >
             Share links
           </Link>
+          <Link
+            href="/leads"
+            className="text-sm text-primary underline-offset-4 hover:underline"
+          >
+            Leads
+          </Link>
         </div>
       </header>
 

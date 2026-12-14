@@ -17,6 +17,7 @@ covers the optional LLM agents. These pages go into detail.
 | [4 · Access, share links and reports](04-access-and-sharing.md) | You're giving a client a link or a PDF, or changing who can reach what |
 | [5 · Operations](05-operations.md) | Adding a site, backups, alerts, troubleshooting |
 | [6 · Development](06-development.md) | Running it locally on demo data, tests, conventions |
+| [7 · Outreach leads](07-outreach.md) | You're tracking prospects and drafting WhatsApp outreach |
 
 ![The portfolio overview](images/overview.png)
 
