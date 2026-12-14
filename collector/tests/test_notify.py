@@ -307,3 +307,14 @@ def test_digest_body_also_avoids_leading_whitespace(conn):
     _, message = notify.build_weekly_digest(conn, [site], today=TODAY)
     for line in message.splitlines():
         assert line == line.lstrip(), f"line relies on leading whitespace: {line!r}"
+
+
+def test_a_ga4_error_alone_alerts_at_normal_priority():
+    results = [
+        {"site": "a", "status": "success", "error": None, "ga4_error": "ga4: 403"},
+        {"site": "b", "status": "success", "error": None},
+    ]
+    title, message, priority = notify.summarize_failures(results)
+    assert "GA4" in title
+    assert "GA4 FAILED: a" in message
+    assert priority == notify.PRIORITY_DEFAULT

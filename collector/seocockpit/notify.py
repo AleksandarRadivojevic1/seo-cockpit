@@ -118,7 +118,8 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     """Build a problem alert from ``collect_once`` results, or None if clean.
 
     Returns ``(title, message, priority)``. ``None`` means every site
-    succeeded with no CWV error -- the silent case, which is the normal one.
+    succeeded with no CWV or GA4 error -- the silent case, which is the
+    normal one.
 
     A failed site outranks a CWV-degraded one: losing search data is losing
     the product, losing a CWV snapshot is losing one number that the next
@@ -126,8 +127,11 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     """
     failed = [r for r in results if r.get("status") == "failed"]
     degraded = [r for r in results if r.get("status") == "success" and r.get("cwv_error")]
+    # GA4 runs independently of search data, so its failure is reported for
+    # every site that has one, failed or not.
+    ga4_failed = [r for r in results if r.get("ga4_error")]
 
-    if not failed and not degraded:
+    if not failed and not degraded and not ga4_failed:
         return None
 
     # Formatting note from the real ntfy client: it COLLAPSES leading
@@ -139,6 +143,8 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
         blocks.append(f"FAILED: {r['site']}\n{r.get('error') or 'no error recorded'}")
     for r in degraded:
         blocks.append(f"SEARCH DATA OK, CWV FAILED: {r['site']}\n{r['cwv_error']}")
+    for r in ga4_failed:
+        blocks.append(f"GA4 FAILED: {r['site']}\n{r['ga4_error']}")
 
     succeeded = sum(1 for r in results if r.get("status") == "success")
     blocks.append(f"{succeeded}/{len(results)} sites collected search data.")
@@ -146,8 +152,11 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     if failed:
         title = f"seo-cockpit: {len(failed)} site(s) failed"
         priority = PRIORITY_HIGH
-    else:
+    elif degraded:
         title = f"seo-cockpit: CWV degraded on {len(degraded)} site(s)"
+        priority = PRIORITY_DEFAULT
+    else:
+        title = f"seo-cockpit: GA4 failed on {len(ga4_failed)} site(s)"
         priority = PRIORITY_DEFAULT
 
     return title, "\n\n".join(blocks), priority

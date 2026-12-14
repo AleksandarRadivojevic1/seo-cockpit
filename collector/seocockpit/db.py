@@ -102,7 +102,11 @@ CREATE TABLE IF NOT EXISTS sites (
     brand_token  TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
     active       INTEGER NOT NULL DEFAULT 1,
-    language     TEXT NOT NULL DEFAULT 'sr'
+    language     TEXT NOT NULL DEFAULT 'sr',
+    -- 1 when the site has a GA4 property configured. A flag, never the id:
+    -- it lets the dashboard tell "not configured" from "configured, nothing
+    -- collected yet" without reading config it has no business seeing.
+    ga4_enabled  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS collection_runs (
@@ -213,6 +217,62 @@ CREATE TABLE IF NOT EXISTS query_page_snapshot (
     captured_at  TEXT NOT NULL,
     PRIMARY KEY (site, query, page)
 );
+
+-- GA4 visitor analytics (Data API). ``site`` is the GSC property, like every
+-- other table, and ``date`` is the GA4 property's own calendar day.
+--
+-- A ROW MEANS A SUCCESSFUL FETCH COVERED THAT DAY. GA4 returns no row for a
+-- day without sessions, so the collector writes explicit zero rows for every
+-- date of a successful fetch that GA4 left out (see ga4.zero_fill_daily).
+-- A date with no row was never collected and must draw as a gap.
+--
+-- Additive columns only, so any window can be summed: no daily user count
+-- (users cannot be summed across days) and no average engagement time
+-- (engagement_seconds is the total; divide by sessions for any window).
+CREATE TABLE IF NOT EXISTS ga4_daily (
+    site               TEXT NOT NULL,
+    date               TEXT NOT NULL,
+    sessions           INTEGER,
+    new_users          INTEGER,
+    engaged_sessions   INTEGER,
+    page_views         INTEGER,
+    key_events         INTEGER,
+    engagement_seconds REAL,
+    PRIMARY KEY (site, date)
+);
+
+-- One long table for every breakdown rather than a table per dimension.
+-- dimension: 'channel' | 'source_medium' | 'campaign' | 'landing_page' |
+-- 'device' | 'country'. Landing pages are paths with no query string.
+CREATE TABLE IF NOT EXISTS ga4_breakdown_daily (
+    site             TEXT NOT NULL,
+    date             TEXT NOT NULL,
+    dimension        TEXT NOT NULL,
+    value            TEXT NOT NULL,
+    sessions         INTEGER,
+    engaged_sessions INTEGER,
+    key_events       INTEGER,
+    PRIMARY KEY (site, date, dimension, value)
+);
+
+-- Every event name per day. lead_source is '' when the custom dimension is
+-- not registered in GA4 (or the event carried none). key_events > 0 marks a
+-- key event: GA4 reports it per event, so no separate flag is stored.
+CREATE TABLE IF NOT EXISTS ga4_event_daily (
+    site        TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    event_name  TEXT NOT NULL,
+    lead_source TEXT NOT NULL DEFAULT '',
+    event_count INTEGER,
+    key_events  INTEGER,
+    PRIMARY KEY (site, date, event_name, lead_source)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ga4_breakdown_site_dim_date
+    ON ga4_breakdown_daily (site, dimension, date);
+
+CREATE INDEX IF NOT EXISTS idx_ga4_event_site_date
+    ON ga4_event_daily (site, date);
 
 CREATE INDEX IF NOT EXISTS idx_totals_daily_site_date
     ON totals_daily (site, date);
@@ -332,6 +392,8 @@ def _migrate_sites(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE sites ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
     if "language" not in columns:
         conn.execute("ALTER TABLE sites ADD COLUMN language TEXT NOT NULL DEFAULT 'sr'")
+    if "ga4_enabled" not in columns:
+        conn.execute("ALTER TABLE sites ADD COLUMN ga4_enabled INTEGER NOT NULL DEFAULT 0")
     conn.commit()
 
 
@@ -629,7 +691,8 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
     """Upsert rows into ``sites``, keyed on ``property``.
 
     Each row is a mapping with keys: property, slug, display_name,
-    brand_token, updated_at, and optionally language (``sr`` when absent).
+    brand_token, updated_at, and optionally language (``sr`` when absent)
+    and ga4_enabled (0 when absent).
     Re-upserting the same ``property`` updates the existing row in place
     rather than creating a duplicate, so editing ``sites.yaml`` (display
     name, brand token, slug or language) propagates on the next collection
@@ -638,17 +701,21 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
     """
     conn.executemany(
         """
-        INSERT INTO sites (property, slug, display_name, brand_token, updated_at, active, language)
-        VALUES (:property, :slug, :display_name, :brand_token, :updated_at, 1, :language)
+        INSERT INTO sites
+            (property, slug, display_name, brand_token, updated_at, active, language,
+             ga4_enabled)
+        VALUES (:property, :slug, :display_name, :brand_token, :updated_at, 1, :language,
+                :ga4_enabled)
         ON CONFLICT (property) DO UPDATE SET
             slug = excluded.slug,
             display_name = excluded.display_name,
             brand_token = excluded.brand_token,
             updated_at = excluded.updated_at,
             active = 1,
-            language = excluded.language
+            language = excluded.language,
+            ga4_enabled = excluded.ga4_enabled
         """,
-        [{"language": "sr", **row} for row in rows],
+        [{"language": "sr", "ga4_enabled": 0, **row} for row in rows],
     )
     conn.commit()
 
@@ -738,3 +805,69 @@ def finish_run(
         (finished_at, status, error, rows, run_id),
     )
     conn.commit()
+
+
+def latest_ga4_date(conn: sqlite3.Connection, property: str) -> str | None:
+    """The newest ``date`` in ``ga4_daily`` for one property, or ``None``."""
+    row = conn.execute(
+        "SELECT MAX(date) FROM ga4_daily WHERE site = ?", (property,)
+    ).fetchone()
+    return row[0] if row and row[0] is not None else None
+
+
+def write_ga4(conn: sqlite3.Connection, site: str, data, start: str, end: str) -> int:
+    """Store one GA4 fetch for ``site`` covering ``start``..``end`` inclusive.
+
+    ``data`` is a ``ga4.Ga4Data``. The daily rows upsert by (site, date). The
+    breakdown and event rows for the fetched dates are replaced wholesale, in
+    the same transaction: a value that had sessions on the first fetch of a
+    day and was folded away on a later, more complete one must not linger.
+    Returns the number of rows written.
+    """
+    daily = [{"site": site, **row} for row in data.daily]
+    breakdowns = [{"site": site, **row} for row in data.breakdowns]
+    events = [{"site": site, **row} for row in data.events]
+    with conn:
+        conn.executemany(
+            """
+            INSERT INTO ga4_daily
+                (site, date, sessions, new_users, engaged_sessions, page_views,
+                 key_events, engagement_seconds)
+            VALUES (:site, :date, :sessions, :new_users, :engaged_sessions,
+                    :page_views, :key_events, :engagement_seconds)
+            ON CONFLICT (site, date) DO UPDATE SET
+                sessions = excluded.sessions,
+                new_users = excluded.new_users,
+                engaged_sessions = excluded.engaged_sessions,
+                page_views = excluded.page_views,
+                key_events = excluded.key_events,
+                engagement_seconds = excluded.engagement_seconds
+            """,
+            daily,
+        )
+        conn.execute(
+            "DELETE FROM ga4_breakdown_daily WHERE site = ? AND date BETWEEN ? AND ?",
+            (site, start, end),
+        )
+        conn.executemany(
+            """
+            INSERT INTO ga4_breakdown_daily
+                (site, date, dimension, value, sessions, engaged_sessions, key_events)
+            VALUES (:site, :date, :dimension, :value, :sessions, :engaged_sessions,
+                    :key_events)
+            """,
+            breakdowns,
+        )
+        conn.execute(
+            "DELETE FROM ga4_event_daily WHERE site = ? AND date BETWEEN ? AND ?",
+            (site, start, end),
+        )
+        conn.executemany(
+            """
+            INSERT INTO ga4_event_daily
+                (site, date, event_name, lead_source, event_count, key_events)
+            VALUES (:site, :date, :event_name, :lead_source, :event_count, :key_events)
+            """,
+            events,
+        )
+    return len(daily) + len(breakdowns) + len(events)

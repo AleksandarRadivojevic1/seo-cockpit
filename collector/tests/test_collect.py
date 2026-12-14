@@ -721,3 +721,138 @@ def test_collect_once_writes_each_sites_report_language(tmp_path, conn):
         SITE_A: "sr",
         SITE_B: "en",
     }
+
+
+# --- GA4 step -----------------------------------------------------------------
+
+
+def _ga4_config(tmp_path):
+    return _config(
+        tmp_path,
+        sites=[
+            Site(
+                property=SITE_A,
+                slug="alexrad",
+                display_name="Alexrad",
+                brand_token="alexrad",
+                ga4_property_id="553749505",
+                analytics_host="alexrad.dev",
+            ),
+            Site(property=SITE_B, slug="skedio", display_name="Skedio", brand_token="skedio"),
+        ],
+    )
+
+
+def _ga4_data():
+    from seocockpit.ga4 import Ga4Data
+
+    return Ga4Data(
+        daily=[
+            {
+                "date": "2026-07-23",
+                "sessions": 3,
+                "new_users": 2,
+                "engaged_sessions": 1,
+                "page_views": 5,
+                "key_events": 0,
+                "engagement_seconds": 30.0,
+            }
+        ]
+    )
+
+
+def _ga4_kwargs(**overrides):
+    kwargs = dict(
+        mode="incremental",
+        service=object(),
+        ga4_service=object(),
+        fetch_analytics=lambda service, property, start, end: _sa(property, "2026-07-15"),
+        fetch_cwv_fn=lambda url: None,
+        fetch_query_page_fn=lambda *a: [],
+        today=datetime.date(2026, 7, 24),
+    )
+    kwargs.update(overrides)
+    return kwargs
+
+
+def test_ga4_is_fetched_only_for_sites_with_a_property_id(tmp_path, conn):
+    calls = []
+
+    def fetch_ga4(service, property_id, host, start, end):
+        calls.append((property_id, host, start, end))
+        return _ga4_data()
+
+    results = collect_once(_ga4_config(tmp_path), conn=conn, **_ga4_kwargs(fetch_ga4_fn=fetch_ga4))
+
+    # First run for the site: 90-day backfill ending yesterday.
+    assert calls == [("553749505", "alexrad.dev", "2026-04-24", "2026-07-23")]
+    by_site = {r["site"]: r for r in results}
+    assert by_site[SITE_A]["ga4_error"] is None
+    assert by_site[SITE_A]["ga4_rows"] == 1
+    assert by_site[SITE_B]["ga4_rows"] == 0
+    flags = dict(conn.execute("SELECT property, ga4_enabled FROM sites"))
+    assert flags == {SITE_A: 1, SITE_B: 0}
+
+
+def test_a_ga4_failure_leaves_search_data_successful_and_is_reported(tmp_path, conn):
+    def fetch_ga4(*args):
+        raise RuntimeError("403 User does not have sufficient permissions")
+
+    results = collect_once(_ga4_config(tmp_path), conn=conn, **_ga4_kwargs(fetch_ga4_fn=fetch_ga4))
+
+    a = {r["site"]: r for r in results}[SITE_A]
+    assert a["status"] == "success"
+    assert a["ga4_error"].startswith("ga4: 403")
+    assert conn.execute("SELECT COUNT(*) FROM totals_daily WHERE site=?", (SITE_A,)).fetchone()[0] == 1
+    run = conn.execute("SELECT status, error FROM collection_runs WHERE site=?", (SITE_A,)).fetchone()
+    assert run[0] == "success" and "ga4: 403" in run[1]
+
+
+def test_a_search_console_failure_does_not_skip_ga4(tmp_path, conn):
+    def fetch_analytics(service, property, start, end):
+        raise RuntimeError("GSC 403")
+
+    results = collect_once(
+        _ga4_config(tmp_path),
+        conn=conn,
+        **_ga4_kwargs(fetch_analytics=fetch_analytics, fetch_ga4_fn=lambda *a: _ga4_data()),
+    )
+    a = {r["site"]: r for r in results}[SITE_A]
+    assert a["status"] == "failed"
+    assert a["ga4_rows"] == 1
+    assert conn.execute("SELECT sessions FROM ga4_daily WHERE site=?", (SITE_A,)).fetchone() == (3,)
+
+
+def test_ga4_resumes_from_stored_data_after_an_outage(tmp_path, conn):
+    from seocockpit import db as db_module
+
+    db_module.write_ga4(conn, SITE_A, _ga4_data(), "2026-07-23", "2026-07-23")
+    calls = []
+
+    def fetch_ga4(service, property_id, host, start, end):
+        calls.append((start, end))
+        return _ga4_data()
+
+    collect_once(
+        _ga4_config(tmp_path),
+        conn=conn,
+        **_ga4_kwargs(fetch_ga4_fn=fetch_ga4, today=datetime.date(2026, 8, 5)),
+    )
+    # Latest stored 07-23, twelve days down: start 3 days before the latest.
+    assert calls == [("2026-07-20", "2026-08-04")]
+
+
+def test_a_ga4_client_that_cannot_be_built_is_a_per_site_error(tmp_path, conn, monkeypatch):
+    from seocockpit import ga4 as ga4_module
+
+    def boom(path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(ga4_module, "build_service", boom)
+    kwargs = _ga4_kwargs()
+    del kwargs["ga4_service"]
+    results = collect_once(_ga4_config(tmp_path), conn=conn, **kwargs)
+    by_site = {r["site"]: r for r in results}
+    assert by_site[SITE_A]["status"] == "success"
+    assert by_site[SITE_A]["ga4_error"].startswith("ga4: ")
+    assert by_site[SITE_B]["ga4_error"] is None
