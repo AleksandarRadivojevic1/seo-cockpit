@@ -1,11 +1,15 @@
 import EmptyState from "./EmptyState";
+import Ga4SessionsChart from "./Ga4SessionsChart";
+import MeterList from "./MeterList";
+import RankedBars from "./RankedBars";
 import {
-  CLARITY_DAYS,
+  CLARITY_CHART_DAYS,
   FRICTION_LABELS,
   clarityDays,
   formatDepth,
   formatSeconds,
   formatShare,
+  formatShareCompact,
   pullDate,
 } from "../lib/analysis/clarity";
 import { addDaysUTC } from "../lib/analysis/windows";
@@ -30,26 +34,17 @@ function timeUTC(iso: string): string {
   return `${pullDate(iso)} ${new Date(iso).toISOString().slice(11, 16)} UTC`;
 }
 
-function DistList({ title, rows }: { title: string; rows: ClarityDistRow[] }) {
+function DistBars({ title, rows }: { title: string; rows: ClarityDistRow[] }) {
   return (
     <div className="flex flex-col gap-1">
       <h3 className="text-xs text-muted-foreground">{title}</h3>
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground/70">None</p>
-      ) : (
-        <table className="w-full text-sm">
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.value} className="border-t border-border/60 first:border-t-0">
-                <td className="w-full max-w-0 truncate py-1 pr-2" title={row.value}>
-                  {row.value}
-                </td>
-                <td className="py-1 text-right tabular-nums">{row.sessions}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <RankedBars
+        // "www." only costs label room: Clarity stores the bare host.
+        rows={rows.map((row) => ({ label: row.value.replace(/^www\./, ""), value: row.sessions }))}
+        valueLabel="Sessions"
+        emptyTitle="None in this pull"
+        labelWidth={124}
+      />
     </div>
   );
 }
@@ -69,9 +64,12 @@ export default function ClaritySection({
 }) {
   if (!clarityEnabled(config.property)) return null;
 
-  const since = `${addDaysUTC(asOf, -(CLARITY_DAYS - 1))}T00:00:00`;
+  const since = `${addDaysUTC(asOf, -(CLARITY_CHART_DAYS - 1))}T00:00:00`;
   const pulls = clarityPullsSince(config.property, since);
-  const days = clarityDays(pulls, asOf);
+  // Oldest first for the chart. A null day had no pull and breaks the line.
+  const days = clarityDays(pulls, asOf, CLARITY_CHART_DAYS).reverse();
+  const series = days.map((d) => ({ date: d.date, sessions: d.pull?.sessions ?? null }));
+  const missed = days.filter((d) => d.pull === null).map((d) => d.date);
   const latestTotals = latestClarityPull(config.property, "totals");
   const latestUrl = latestClarityPull(config.property, "url");
   const lastCall = lastClarityCall(config.property);
@@ -98,7 +96,7 @@ export default function ClaritySection({
         {header}
         {failure}
         <EmptyState
-          title={latestTotals ? "No pull in the last 7 days" : "Not collected yet"}
+          title={latestTotals ? `No pull in the last ${CLARITY_CHART_DAYS} days` : "Not collected yet"}
           description="Clarity is pulled once a day; each pull covers the 24 hours before it."
         />
       </section>
@@ -106,10 +104,12 @@ export default function ClaritySection({
   }
 
   const friction = clarityFriction(config.property, latest.windowEnd);
-  const siteFriction = FRICTION_LABELS.map(([metric, label]) => ({
-    label,
-    row: friction.find((f) => f.path === "" && f.metric === metric) ?? null,
-  }));
+  const meters = FRICTION_LABELS.flatMap(([metric, label]) => {
+    const row = friction.find((f) => f.path === "" && f.metric === metric);
+    return row
+      ? [{ label, value: row.sessionsPct ?? 0, max: 100, display: formatShare(row) }]
+      : [];
+  });
   const pages = latestUrl ? clarityPages(config.property, latestUrl, PAGE_LIMIT) : [];
   const pageFriction = latestUrl ? clarityFriction(config.property, latestUrl) : [];
 
@@ -126,7 +126,9 @@ export default function ClaritySection({
         {header}
         <p className="-mt-3 text-xs text-muted-foreground/70">
           The 24 hours before {timeUTC(latest.windowEnd)}.
-          {latest.botSessions > 0 ? ` Clarity flagged ${latest.botSessions} sessions as bots.` : ""}
+          {latest.botSessions > 0
+            ? ` Clarity flagged ${latest.botSessions} ${latest.botSessions === 1 ? "session" : "sessions"} as bots.`
+            : ""}
         </p>
         {failure}
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -142,41 +144,25 @@ export default function ClaritySection({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex flex-col gap-1">
-            <h3 className="text-xs text-muted-foreground">Friction, share of sessions</h3>
-            <table className="w-full text-sm">
-              <tbody>
-                {siteFriction.map(({ label, row }) => (
-                  <tr key={label} className="border-t border-border/60 first:border-t-0">
-                    <td className="py-1">{label}</td>
-                    <td className="py-1 text-right tabular-nums">
-                      {row ? formatShare(row) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <h3 className="text-xs text-muted-foreground">
+              Sessions per daily pull, {CLARITY_CHART_DAYS} days
+            </h3>
+            <Ga4SessionsChart data={series} />
+            {missed.length > 0 ? (
+              <p className="text-xs text-muted-foreground/70">
+                Not collected: {missed.join(", ")}. The line breaks there rather than drop to zero.
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1">
-            <h3 className="text-xs text-muted-foreground">Sessions per daily pull</h3>
-            <table className="w-full text-sm">
-              <tbody>
-                {days.map(({ date, pull }) => (
-                  <tr key={date} className="border-t border-border/60 first:border-t-0">
-                    <td className="py-1 tabular-nums">{date}</td>
-                    <td
-                      className={cn(
-                        "py-1 text-right tabular-nums",
-                        pull === null && "text-muted-foreground/70"
-                      )}
-                    >
-                      {pull === null ? "not collected" : pull.sessions}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <h3 className="text-xs text-muted-foreground">Friction, share of sessions</h3>
+            {latest.sessions === 0 ? (
+              <EmptyState title="No sessions in this pull" />
+            ) : (
+              <MeterList rows={meters} />
+            )}
           </div>
         </div>
       </div>
@@ -193,11 +179,11 @@ export default function ClaritySection({
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-medium">Path</th>
-                  <th className="pb-2 text-right font-medium">Sessions</th>
-                  <th className="pb-2 text-right font-medium">Scroll</th>
-                  <th className="pb-2 text-right font-medium">Rage</th>
-                  <th className="pb-2 text-right font-medium">Dead</th>
-                  <th className="pb-2 text-right font-medium">Quick back</th>
+                  <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Sessions</th>
+                  <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Scroll</th>
+                  <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Rage</th>
+                  <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Dead</th>
+                  <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Quick back</th>
                 </tr>
               </thead>
               <tbody>
@@ -206,8 +192,8 @@ export default function ClaritySection({
                     <td className="w-full max-w-0 truncate py-1.5 pr-2" title={page.path}>
                       {page.path}
                     </td>
-                    <td className="py-1.5 text-right tabular-nums">{page.sessions ?? "—"}</td>
-                    <td className="py-1.5 text-right tabular-nums text-muted-foreground">
+                    <td className="py-1.5 pl-3 text-right tabular-nums">{page.sessions ?? "—"}</td>
+                    <td className="py-1.5 pl-3 text-right tabular-nums text-muted-foreground">
                       {formatDepth(page.avgScrollDepth)}
                     </td>
                     {(["rage_click", "dead_click", "quickback"] as const).map((metric) => {
@@ -215,8 +201,11 @@ export default function ClaritySection({
                         (f) => f.path === page.path && f.metric === metric
                       );
                       return (
-                        <td key={metric} className="py-1.5 pl-2 text-right tabular-nums">
-                          {row ? formatShare(row) : "—"}
+                        <td
+                          key={metric}
+                          className="py-1.5 pl-3 text-right tabular-nums whitespace-nowrap"
+                        >
+                          {row ? formatShareCompact(row) : "—"}
                         </td>
                       );
                     })}
@@ -225,18 +214,24 @@ export default function ClaritySection({
               </tbody>
             </table>
           )}
+          {pages.length > 0 ? (
+            <p className="pt-3 text-xs text-muted-foreground/70">
+              Share of the page&apos;s sessions with each signal. Below 20 sessions it shows as
+              sessions affected / sessions, since a percentage of so few misleads.
+            </p>
+          ) : null}
         </section>
         <section className={cn(PANEL, "flex flex-col gap-4")}>
           <h2 className={HEADING}>Last pull, by</h2>
-          <DistList
+          <DistBars
             title="Referrer"
             rows={clarityDist(config.property, latest.windowEnd, "referrer", DIST_LIMIT)}
           />
-          <DistList
+          <DistBars
             title="Device"
             rows={clarityDist(config.property, latest.windowEnd, "device", DIST_LIMIT)}
           />
-          <DistList
+          <DistBars
             title="Country"
             rows={clarityDist(config.property, latest.windowEnd, "country", DIST_LIMIT)}
           />

@@ -1,5 +1,6 @@
 import EmptyState from "./EmptyState";
 import Ga4SessionsChart from "./Ga4SessionsChart";
+import RankedBars from "./RankedBars";
 import type { ClientAnalytics as ClientAnalyticsData } from "../lib/clientAnalytics";
 import { cn } from "../lib/utils";
 
@@ -100,22 +101,26 @@ export default function ClientAnalytics({ data }: { data: ClientAnalyticsData })
             </div>
           ))}
         </div>
-        <Ga4SessionsChart data={data.sessions} showKeyEvents={false} />
+        <Ga4SessionsChart data={data.sessions} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className={PANEL}>
           <h2 className={cn(HEADING, "pb-3")}>How visitors found you, 28 days</h2>
-          <SimpleList
+          <RankedBars
             rows={data.channels.map((c) => ({ label: plain(c.name), value: c.sessions }))}
+            valueLabel="Visits"
             emptyTitle="No visits in 28 days"
+            labelWidth={120}
           />
         </section>
         <section className={PANEL}>
           <h2 className={cn(HEADING, "pb-3")}>First pages visited, 28 days</h2>
-          <SimpleList
+          <RankedBars
             rows={data.landingPages.map((p) => ({ label: plain(p.path), value: p.sessions }))}
+            valueLabel="Visits"
             emptyTitle="No visits in 28 days"
+            labelWidth={120}
           />
         </section>
         <section className={PANEL}>
