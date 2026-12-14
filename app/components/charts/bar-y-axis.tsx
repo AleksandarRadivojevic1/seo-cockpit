@@ -18,6 +18,7 @@ interface BarYAxisLabelProps {
   y: number;
   bandHeight: number;
   isHovered: boolean;
+  maxWidth: number;
 }
 
 function BarYAxisLabel({
@@ -25,6 +26,7 @@ function BarYAxisLabel({
   y,
   bandHeight,
   isHovered,
+  maxWidth,
 }: BarYAxisLabelProps) {
   return (
     <div
@@ -46,7 +48,7 @@ function BarYAxisLabel({
           opacity: 0.7,
           color: "var(--chart-label, var(--color-zinc-500))",
         }}
-        style={{ maxWidth: 70 }}
+        style={{ maxWidth }}
         transition={{ duration: 0.15 }}
       >
         {label}
@@ -129,6 +131,12 @@ const BarYAxisInner = memo(function BarYAxisInner({
           isHovered={hoveredBarIndex === item.index}
           key={`${item.label}-${item.y}`}
           label={item.label}
+          // LOCAL PATCH -- re-apply after any `shadcn add @bklit/bar-chart`.
+          // Upstream caps every label at 70px whatever left margin the chart
+          // was given, so paths and channel names truncated to a few letters
+          // beside empty space. The label may use the whole margin less the
+          // pr-2 gutter.
+          maxWidth={Math.max(margin.left - 8, 40)}
           y={item.y}
         />
       ))}
