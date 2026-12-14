@@ -26,6 +26,15 @@ export interface UserSite {
    * value as `sr`.
    */
   language?: ReportLanguage;
+  /**
+   * GA4 property id and host filter, edited by hand on disk for now (phase 3
+   * adds them to the form). Carried through verbatim on every rewrite: the
+   * collector validates them, and dropping them here would silently switch
+   * GA4 off for every dashboard-added site whenever any site is added or
+   * removed.
+   */
+  ga4PropertyId?: string;
+  analyticsHost?: string;
 }
 
 export interface NewSiteInput {
@@ -112,6 +121,8 @@ interface DiskSite {
   serp_location: string | null;
   added_at: string;
   language?: string;
+  ga4_property_id?: string | number;
+  analytics_host?: string;
 }
 
 function toDisk(s: UserSite): DiskSite {
@@ -127,6 +138,8 @@ function toDisk(s: UserSite): DiskSite {
     // Undefined is dropped by JSON.stringify, so a site without a language
     // is written exactly as before.
     language: s.language,
+    ga4_property_id: s.ga4PropertyId,
+    analytics_host: s.analyticsHost,
   };
 }
 
@@ -143,6 +156,11 @@ function fromDisk(d: DiskSite): UserSite {
     // Only a valid language is carried; a junk value is dropped on the next
     // write rather than preserved (the collector already reads it as `sr`).
     ...(isReportLanguage(d.language) ? { language: d.language } : {}),
+    // Hand-edited files may hold the id as a JSON number; keep it as text.
+    ...(typeof d.ga4_property_id === "string" || typeof d.ga4_property_id === "number"
+      ? { ga4PropertyId: String(d.ga4_property_id) }
+      : {}),
+    ...(typeof d.analytics_host === "string" ? { analyticsHost: d.analytics_host } : {}),
   };
 }
 

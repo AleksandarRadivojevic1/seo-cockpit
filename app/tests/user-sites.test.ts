@@ -244,3 +244,38 @@ describe("report language on dashboard-added sites", () => {
     expect(JSON.parse(fs.readFileSync(file, "utf-8"))[0]).not.toHaveProperty("language");
   });
 });
+
+describe("GA4 fields on dashboard-added sites", () => {
+  it("survive a rewrite triggered by adding another site", () => {
+    const dir = tmp();
+    try {
+      const file = path.join(dir, "user-sites.json");
+      fs.writeFileSync(
+        file,
+        JSON.stringify([
+          {
+            property: "sc-domain:deimos.agency",
+            slug: "deimos",
+            display_name: "Deimos",
+            brand_token: "deimos",
+            ga4_property_id: 553749505,
+            analytics_host: "deimos.agency",
+          },
+        ]),
+      );
+      const existing = readUserSites(file);
+      const added = validateNewSite(
+        { property: "sc-domain:b.example", displayName: "B", brandToken: "b" },
+        existing.map((s) => s.slug),
+        existing.map((s) => s.property),
+      ).site!;
+      writeUserSitesAtomic(file, [...existing, added]);
+      const [deimos, b] = JSON.parse(fs.readFileSync(file, "utf-8"));
+      expect(deimos.ga4_property_id).toBe("553749505");
+      expect(deimos.analytics_host).toBe("deimos.agency");
+      expect(b).not.toHaveProperty("ga4_property_id");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
