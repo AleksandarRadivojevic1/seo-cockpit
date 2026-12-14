@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 from typing import Callable
 
+from . import ga4 as ga4_module
 from . import gsc as gsc_module
 from .config import Config
 
@@ -36,15 +37,25 @@ DEFAULT_ACCESSIBLE_PROPERTIES_PATH = "/data/accessible-properties.json"
 
 
 def write_accessible_properties(
-    path: str, properties: list[str], fetched_at: str
+    path: str,
+    properties: list[str],
+    fetched_at: str,
+    ga4_properties: list[str] | None = None,
 ) -> None:
     """Atomically write the accessible-properties file (temp + rename).
 
     The property list is de-duplicated and sorted so the file is stable across
     runs and diffs cleanly. ``fetched_at`` is stored verbatim so the dashboard
     can tell the operator how fresh the list is.
+
+    ``ga4_properties`` is the GA4 property ids the account can read. ``None``
+    (the GA4 listing failed or was not attempted) leaves the key out, which the
+    dashboard reads as "unknown" and soft-allows -- distinct from ``[]``, a real
+    answer meaning the account can read no GA4 property at all.
     """
-    payload = {"fetched_at": fetched_at, "properties": sorted(set(properties))}
+    payload: dict = {"fetched_at": fetched_at, "properties": sorted(set(properties))}
+    if ga4_properties is not None:
+        payload["ga4_properties"] = sorted(set(ga4_properties))
     p = Path(path)
     stamp = int(datetime.datetime.now().timestamp() * 1000)
     tmp = p.with_name(f".{p.name}.{os.getpid()}.{stamp}.tmp")
@@ -58,6 +69,8 @@ def refresh_accessible_properties(
     *,
     service_factory: Callable = gsc_module.build_service,
     list_properties_fn: Callable = gsc_module.list_properties,
+    ga4_service_factory: Callable = ga4_module.build_admin_service,
+    list_ga4_properties_fn: Callable = ga4_module.list_properties,
     now: Callable[[], datetime.datetime] | None = None,
 ) -> list[str] | None:
     """Fetch the account's readable properties and publish them to ``path``.
@@ -77,7 +90,18 @@ def refresh_accessible_properties(
     try:
         service = service_factory(config.service_account_path)
         properties = list_properties_fn(service)
-        write_accessible_properties(resolved, properties, clock().isoformat())
+        # GA4 is best effort inside best effort: a GA4 listing failure (API
+        # not enabled, say) must not stop the GSC list from being published.
+        ga4_properties: list[str] | None = None
+        try:
+            ga4_properties = list_ga4_properties_fn(
+                ga4_service_factory(config.service_account_path)
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.warning("could not list GA4 properties: %s", e)
+        write_accessible_properties(
+            resolved, properties, clock().isoformat(), ga4_properties
+        )
         logger.info(
             "published %d accessible propert%s to %s",
             len(properties),

@@ -26,6 +26,17 @@ export interface UserSite {
    * value as `sr`.
    */
   language?: ReportLanguage;
+  /**
+   * GA4 property id and host filter, edited by hand on disk for now (phase 3
+   * adds them to the form). Carried through verbatim on every rewrite: the
+   * collector validates them, and dropping them here would silently switch
+   * GA4 off for every dashboard-added site whenever any site is added or
+   * removed.
+   */
+  ga4PropertyId?: string;
+  analyticsHost?: string;
+  /** Show visitor analytics on this client's share links. Off when absent. */
+  shareAnalytics?: boolean;
 }
 
 export interface NewSiteInput {
@@ -37,6 +48,9 @@ export interface NewSiteInput {
   trendSeeds?: string[];
   serpLocation?: string | null;
   language?: string;
+  ga4PropertyId?: string;
+  analyticsHost?: string;
+  shareAnalytics?: boolean;
 }
 
 export function slugify(name: string): string {
@@ -84,6 +98,19 @@ export function validateNewSite(
     errors.slug = "That slug is already in use.";
   }
 
+  const ga4PropertyId = input.ga4PropertyId?.trim() ?? "";
+  const analyticsHost = input.analyticsHost?.trim().toLowerCase() ?? "";
+  if (ga4PropertyId && !/^\d+$/.test(ga4PropertyId)) {
+    errors.ga4PropertyId =
+      "The numeric property id from GA4 Admin, not the G- measurement id.";
+  }
+  if (analyticsHost && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(analyticsHost)) {
+    errors.analyticsHost = "A bare host name, like example.com (no https://, no path).";
+  }
+  if (analyticsHost && !ga4PropertyId) {
+    errors.analyticsHost = "Only used with a GA4 property id.";
+  }
+
   if (Object.keys(errors).length > 0) return { site: null, errors };
 
   return {
@@ -97,6 +124,10 @@ export function validateNewSite(
       serpLocation: input.serpLocation ?? null,
       language: input.language === "en" ? "en" : "sr",
       addedAt: new Date().toISOString(),
+      ...(ga4PropertyId ? { ga4PropertyId } : {}),
+      ...(ga4PropertyId && analyticsHost ? { analyticsHost } : {}),
+      // Client analytics need GA4 data to show; without an id there is none.
+      ...(ga4PropertyId && input.shareAnalytics ? { shareAnalytics: true } : {}),
     },
     errors: {},
   };
@@ -112,6 +143,9 @@ interface DiskSite {
   serp_location: string | null;
   added_at: string;
   language?: string;
+  ga4_property_id?: string | number;
+  analytics_host?: string;
+  share_analytics?: boolean;
 }
 
 function toDisk(s: UserSite): DiskSite {
@@ -127,6 +161,10 @@ function toDisk(s: UserSite): DiskSite {
     // Undefined is dropped by JSON.stringify, so a site without a language
     // is written exactly as before.
     language: s.language,
+    ga4_property_id: s.ga4PropertyId,
+    analytics_host: s.analyticsHost,
+    // Written only when on, so a file for sites without it is unchanged.
+    share_analytics: s.shareAnalytics ? true : undefined,
   };
 }
 
@@ -143,6 +181,13 @@ function fromDisk(d: DiskSite): UserSite {
     // Only a valid language is carried; a junk value is dropped on the next
     // write rather than preserved (the collector already reads it as `sr`).
     ...(isReportLanguage(d.language) ? { language: d.language } : {}),
+    // Hand-edited files may hold the id as a JSON number; keep it as text.
+    ...(typeof d.ga4_property_id === "string" || typeof d.ga4_property_id === "number"
+      ? { ga4PropertyId: String(d.ga4_property_id) }
+      : {}),
+    ...(typeof d.analytics_host === "string" ? { analyticsHost: d.analytics_host } : {}),
+    // Only a literal true, as the collector reads it.
+    ...(d.share_analytics === true ? { shareAnalytics: true } : {}),
   };
 }
 

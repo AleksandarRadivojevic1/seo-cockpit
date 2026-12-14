@@ -30,6 +30,7 @@ export default async function SitePage({
   return (
     <SiteDashboard
       config={config}
+      audience="admin"
       afterHeader={<ShareLinkForm slug={slug} />}
       top={
         // An inline chevron, not a glyph or emoji: this is a navigation

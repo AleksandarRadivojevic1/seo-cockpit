@@ -243,3 +243,101 @@ def test_user_site_report_language_is_read_and_defaults_to_serbian(tmp_path):
     assert by_slug["us"].language == "en"
     assert by_slug["rs"].language == "sr"
     assert by_slug["junk"].language == "sr"
+
+
+# --- GA4 fields ------------------------------------------------------------
+
+_GA4_YAML = """
+db_path: data/seo.db
+service_account_path: secrets/sa.json
+sites:
+  - property: "sc-domain:deimos.agency"
+    slug: deimos
+    display_name: Deimos
+    brand_token: deimos
+    ga4_property_id: {ga4}
+{extra}
+  - property: "https://www.skedio.rs/"
+    slug: skedio
+    display_name: Skedio
+    brand_token: skedio
+"""
+
+
+def _write_ga4_yaml(tmp_path, ga4, extra=""):
+    path = tmp_path / "sites.yaml"
+    path.write_text(_GA4_YAML.format(ga4=ga4, extra=extra), encoding="utf-8")
+    return path
+
+
+def test_ga4_property_id_quoted_or_bare_loads_as_string(tmp_path):
+    for raw in ('"553749505"', "553749505"):
+        config = load_config(_write_ga4_yaml(tmp_path, raw), user_sites_path=tmp_path / "none.json")
+        deimos = config.sites[0]
+        assert deimos.ga4_property_id == "553749505"
+        # Defaults to the GSC property's domain.
+        assert deimos.analytics_host == "deimos.agency"
+
+
+def test_site_without_ga4_fields_loads_unchanged(tmp_path):
+    config = load_config(_write_ga4_yaml(tmp_path, '"1"'), user_sites_path=tmp_path / "none.json")
+    skedio = config.sites[1]
+    assert skedio.ga4_property_id is None
+    assert skedio.analytics_host is None
+
+
+def test_explicit_analytics_host_wins_and_is_lowercased(tmp_path):
+    path = _write_ga4_yaml(tmp_path, '"1"', extra='    analytics_host: "Deimos.Agency"')
+    config = load_config(path, user_sites_path=tmp_path / "none.json")
+    assert config.sites[0].analytics_host == "deimos.agency"
+
+
+def test_non_numeric_ga4_property_id_in_yaml_raises(tmp_path):
+    with pytest.raises(ValueError, match="ga4_property_id"):
+        load_config(_write_ga4_yaml(tmp_path, '"G-ABC123"'), user_sites_path=tmp_path / "none.json")
+
+
+def test_non_numeric_ga4_property_id_in_user_sites_is_dropped_not_fatal(tmp_path):
+    import json
+
+    yaml_path = tmp_path / "sites.yaml"
+    yaml_path.write_text(
+        "db_path: data/seo.db\nservice_account_path: secrets/sa.json\nsites: []\n",
+        encoding="utf-8",
+    )
+    user_path = tmp_path / "user-sites.json"
+    user_path.write_text(
+        json.dumps(
+            [
+                {
+                    "property": "sc-domain:a.com",
+                    "slug": "a",
+                    "display_name": "A",
+                    "brand_token": "a",
+                    "ga4_property_id": "G-NOTANID",
+                },
+                {
+                    "property": "https://www.b.com/",
+                    "slug": "b",
+                    "display_name": "B",
+                    "brand_token": "b",
+                    "ga4_property_id": "42",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    config = load_config(yaml_path, user_sites_path=user_path)
+    a, b = config.sites
+    assert a.ga4_property_id is None and a.analytics_host is None
+    assert b.ga4_property_id == "42"
+    # URL-prefix property: host without the www. prefix.
+    assert b.analytics_host == "b.com"
+
+
+def test_share_analytics_is_off_unless_literally_true(tmp_path):
+    for raw, expected in (("true", True), ('"yes"', False), ("1", False), (None, False)):
+        extra = f"    share_analytics: {raw}" if raw is not None else ""
+        path = _write_ga4_yaml(tmp_path, '"1"', extra=extra)
+        config = load_config(path, user_sites_path=tmp_path / "none.json")
+        assert config.sites[0].share_analytics is expected, raw

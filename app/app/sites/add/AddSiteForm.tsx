@@ -132,6 +132,36 @@ export default function AddSiteForm() {
             <textarea name="trendSeeds" rows={2} className={`${inputClass} h-auto py-1.5`} />
           </Field>
           <Field
+            label="GA4 property id"
+            error={state.errors.ga4PropertyId}
+            hint="The numeric id from GA4 Admin, Property details (not the G- measurement id). Add the service account as a Viewer on the property first. Adds a visitors section to the site page."
+          >
+            <input
+              name="ga4PropertyId"
+              inputMode="numeric"
+              placeholder="553749505"
+              className={inputClass}
+              autoComplete="off"
+            />
+          </Field>
+          <Field
+            label="Analytics host"
+            error={state.errors.analyticsHost}
+            hint="The site's host, if it differs from the Search Console domain. GA4 counts only visits on this host and its www. form."
+          >
+            <input name="analyticsHost" placeholder="example.com" className={inputClass} autoComplete="off" />
+          </Field>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" name="shareAnalytics" className="mt-0.5" />
+            <span className="flex flex-col gap-0.5">
+              <span className={labelClass}>Show visitor analytics on client share links</span>
+              <span className="text-xs text-muted-foreground/70">
+                Off by default. Clients see sessions, channels, top landing pages and key
+                events, never campaign names, lead sources or ids.
+              </span>
+            </span>
+          </label>
+          <Field
             label="SERP location"
             hint="A city for local SERP checks, e.g. Leskovac, Serbia. Leave blank for country-level."
           >

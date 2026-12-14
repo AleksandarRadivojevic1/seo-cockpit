@@ -44,6 +44,18 @@ the others), with a `collection_runs` row:
    back to PSI lab values; Lighthouse category scores from PSI. Needs
    `GOOGLE_API_KEY`. A site that collected search data but not CWV is reported
    as a problem.
+4. **GA4** (only for a site with `ga4_property_id`): sessions, new users,
+   engaged sessions, page views, key events and engagement time per day; the
+   same by channel, source / medium, campaign, landing page, device and
+   country; and every event name, with `lead_source` when that custom
+   dimension is registered. Runs *before* Search Console in its own
+   try/except, so neither can fail the other. Window: from 3 days before the
+   newest stored GA4 date through yesterday, at most 90 days (first run: 90),
+   so an outage refills itself. Reports are filtered to the site's host and
+   its `www.` form. GA4 returns nothing for a day with no sessions; the
+   collector writes those days as explicit zeros, so a missing row always
+   means "not collected". Landing pages are stored as paths, never with a
+   query string.
 
 Re-fetching the trailing window every day absorbs Search Console's late
 revisions. Every write is an upsert keyed on (site, date, …), so re-runs never
@@ -65,6 +77,9 @@ sites:
     trend_seeds:                         # optional: SerpApi Trends seeds (metered)
       - "zakazivanje"
     serp_location: "Leskovac, Serbia"    # optional: SerpApi location for SERP checks
+    ga4_property_id: "553749505"         # optional: GA4 numeric property id
+    analytics_host: "example.com"        # optional: defaults to the property's domain
+    share_analytics: true                # optional: show visitors on client share links (only literal true)
 ```
 
 Without `discover_seeds`, seeds are derived from the site's own page URLs. Hand
@@ -73,7 +88,12 @@ seeds are better when page slugs are common words (the comment in the real
 
 Sites added from the dashboard live in `user-sites.json` (`SEO_USER_SITES_PATH`)
 and are merged with `sites.yaml` on every run; a broken entry is skipped, never
-fatal. A site removed from both is marked inactive, and its history stays.
+fatal. A non-numeric `ga4_property_id` fails loading in `sites.yaml` but is only
+ignored (logged) in `user-sites.json`. The dashboard keeps both GA4 keys when it
+rewrites that file, and the add-site form sets them for new sites (checking the
+GA4 id against the list the collector publishes in `accessible-properties.json`
+under `ga4_properties`). The weekly digest adds a "visitors" line for every site
+with GA4. A site removed from both is marked inactive, and its history stays.
 
 ## Environment
 

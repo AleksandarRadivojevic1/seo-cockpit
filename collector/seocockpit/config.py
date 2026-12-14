@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from urllib.parse import urlsplit
+
 import yaml
 
 logger = logging.getLogger(__name__)
@@ -71,6 +73,18 @@ class Site:
     # Language of the client report and its PDF: "sr" or "en". The dashboard
     # and the proposal stay English whatever this says.
     language: str = DEFAULT_REPORT_LANGUAGE
+    # GA4 property to read visitor analytics from: the numeric id shown in
+    # GA4 Admin, kept as a string. OPTIONAL; a site without it has no
+    # analytics section. Not a secret (the service account still needs Viewer
+    # access on the property), so it lives here and not in secrets/.
+    ga4_property_id: str | None = None
+    # Host GA4 reports are filtered to, so preview, localhost and staging hits
+    # never count. Defaults to the GSC property's domain; the www. form is
+    # always accepted too (see ``ga4.host_filter_values``).
+    analytics_host: str | None = None
+    # Whether the client's share link shows visitor analytics. OFF unless set:
+    # showing a client their visitor numbers is a per-client decision.
+    share_analytics: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +113,44 @@ def _report_language(raw: Mapping, where: str) -> str:
     return DEFAULT_REPORT_LANGUAGE
 
 
+def default_analytics_host(property: str) -> str:
+    """The production host for a GSC property, without any ``www.`` prefix.
+
+    ``sc-domain:deimos.agency`` -> ``deimos.agency``;
+    ``https://www.skedio.rs/`` -> ``skedio.rs``.
+    """
+    if property.startswith("sc-domain:"):
+        host = property[len("sc-domain:") :]
+    else:
+        host = urlsplit(property).hostname or property
+    host = host.strip().lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _ga4_fields(raw: Mapping, where: str, *, strict: bool) -> dict:
+    """Read the optional GA4 fields of one site entry.
+
+    ``ga4_property_id`` must be digits only (GA4's numeric id, quoted or not).
+    In ``sites.yaml`` (``strict``) a bad id raises, like every other problem in
+    that hand-maintained file. In the dashboard-written user sites it is logged
+    and dropped instead, so one bad entry never stops a collection run; the
+    site keeps its Search Console collection.
+    """
+    value = raw.get("ga4_property_id")
+    if value is None or str(value).strip() == "":
+        return {"ga4_property_id": None, "analytics_host": None}
+    property_id = str(value).strip()
+    if not property_id.isdigit():
+        message = f"{where}: ga4_property_id must be digits only, got {value!r}"
+        if strict:
+            raise ValueError(message)
+        logger.warning("%s; ignoring it", message)
+        return {"ga4_property_id": None, "analytics_host": None}
+    host = raw.get("analytics_host")
+    host = str(host).strip().lower() if host else default_analytics_host(raw["property"])
+    return {"ga4_property_id": property_id, "analytics_host": host}
+
+
 def _site_from_dict(raw: Mapping, source: str) -> Site | None:
     """Build a ``Site`` from a raw mapping, or ``None`` (logged) if invalid.
 
@@ -121,6 +173,8 @@ def _site_from_dict(raw: Mapping, source: str) -> Site | None:
         trend_seeds=tuple(raw.get("trend_seeds") or ()),
         serp_location=raw.get("serp_location") or None,
         language=_report_language(raw, source),
+        **_ga4_fields(raw, source, strict=False),
+        share_analytics=raw.get("share_analytics") is True,
     )
 
 
@@ -210,6 +264,10 @@ def load_config(
                 trend_seeds=tuple(raw_site.get("trend_seeds") or ()),
                 serp_location=raw_site.get("serp_location") or None,
                 language=_report_language(raw_site, f"sites[{index}] of {config_path}"),
+                **_ga4_fields(raw_site, f"sites[{index}] of {config_path}", strict=True),
+                # Only a literal true switches it on; "yes" or 1 by mistake
+                # must not expose a client's numbers.
+                share_analytics=raw_site.get("share_analytics") is True,
             )
         )
 

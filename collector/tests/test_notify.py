@@ -307,3 +307,62 @@ def test_digest_body_also_avoids_leading_whitespace(conn):
     _, message = notify.build_weekly_digest(conn, [site], today=TODAY)
     for line in message.splitlines():
         assert line == line.lstrip(), f"line relies on leading whitespace: {line!r}"
+
+
+def test_a_ga4_error_alone_alerts_at_normal_priority():
+    results = [
+        {"site": "a", "status": "success", "error": None, "ga4_error": "ga4: 403"},
+        {"site": "b", "status": "success", "error": None},
+    ]
+    title, message, priority = notify.summarize_failures(results)
+    assert "GA4" in title
+    assert "GA4 FAILED: a" in message
+    assert priority == notify.PRIORITY_DEFAULT
+
+
+class FakeGa4Site(FakeSite):
+    ga4_property_id = "553749505"
+
+
+def _insert_ga4(conn, site, date, sessions, key_events=0):
+    conn.execute(
+        "INSERT OR REPLACE INTO ga4_daily (site, date, sessions, new_users, engaged_sessions,"
+        " page_views, key_events, engagement_seconds) VALUES (?, ?, ?, 0, 0, 0, ?, 0)",
+        (site, date, sessions, key_events),
+    )
+    conn.commit()
+
+
+# GA4 lag is 2 days: week 2026-07-19..07-25, prior 07-12..07-18.
+
+
+def test_digest_adds_a_visitors_line_with_counts_for_small_numbers(conn):
+    site = FakeGa4Site("https://x.test/", "X Site")
+    for day in range(19, 26):
+        _insert_ga4(conn, site.property, f"2026-07-{day}", 1, key_events=1 if day == 20 else 0)
+    for day in range(12, 19):
+        _insert_ga4(conn, site.property, f"2026-07-{day}", 0)
+    _, message = notify.build_weekly_digest(conn, [site], today=TODAY)
+    assert "visitors: sessions 7 vs 0 (+7), key events 1" in message
+    assert "%" not in message.split("visitors:")[1]
+
+
+def test_digest_visitors_line_uses_a_percentage_with_enough_traffic(conn):
+    site = FakeGa4Site("https://x.test/", "X Site")
+    for day in range(19, 26):
+        _insert_ga4(conn, site.property, f"2026-07-{day}", 6)
+    for day in range(12, 19):
+        _insert_ga4(conn, site.property, f"2026-07-{day}", 4)
+    _, message = notify.build_weekly_digest(conn, [site], today=TODAY)
+    assert "visitors: sessions 42 vs 28 (+50%), key events 0" in message
+
+
+def test_digest_visitors_line_is_honest_about_gaps(conn):
+    partial = FakeGa4Site("https://p.test/", "Partial")
+    never = FakeGa4Site("https://n.test/", "Never")
+    plain = FakeSite("https://plain.test/", "Plain")
+    _insert_ga4(conn, partial.property, "2026-07-25", 3)
+    _, message = notify.build_weekly_digest(conn, [partial, never, plain], today=TODAY)
+    assert "visitors: sessions 3, key events 0 (week not fully collected)" in message
+    assert "Never\nnothing collected this week\nvisitors: nothing collected this week" in message
+    assert "visitors" not in message.split("Plain")[1]

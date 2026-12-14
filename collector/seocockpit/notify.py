@@ -118,7 +118,8 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     """Build a problem alert from ``collect_once`` results, or None if clean.
 
     Returns ``(title, message, priority)``. ``None`` means every site
-    succeeded with no CWV error -- the silent case, which is the normal one.
+    succeeded with no CWV or GA4 error -- the silent case, which is the
+    normal one.
 
     A failed site outranks a CWV-degraded one: losing search data is losing
     the product, losing a CWV snapshot is losing one number that the next
@@ -126,8 +127,11 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     """
     failed = [r for r in results if r.get("status") == "failed"]
     degraded = [r for r in results if r.get("status") == "success" and r.get("cwv_error")]
+    # GA4 runs independently of search data, so its failure is reported for
+    # every site that has one, failed or not.
+    ga4_failed = [r for r in results if r.get("ga4_error")]
 
-    if not failed and not degraded:
+    if not failed and not degraded and not ga4_failed:
         return None
 
     # Formatting note from the real ntfy client: it COLLAPSES leading
@@ -139,6 +143,8 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
         blocks.append(f"FAILED: {r['site']}\n{r.get('error') or 'no error recorded'}")
     for r in degraded:
         blocks.append(f"SEARCH DATA OK, CWV FAILED: {r['site']}\n{r['cwv_error']}")
+    for r in ga4_failed:
+        blocks.append(f"GA4 FAILED: {r['site']}\n{r['ga4_error']}")
 
     succeeded = sum(1 for r in results if r.get("status") == "success")
     blocks.append(f"{succeeded}/{len(results)} sites collected search data.")
@@ -146,8 +152,11 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     if failed:
         title = f"seo-cockpit: {len(failed)} site(s) failed"
         priority = PRIORITY_HIGH
-    else:
+    elif degraded:
         title = f"seo-cockpit: CWV degraded on {len(degraded)} site(s)"
+        priority = PRIORITY_DEFAULT
+    else:
+        title = f"seo-cockpit: GA4 failed on {len(ga4_failed)} site(s)"
         priority = PRIORITY_DEFAULT
 
     return title, "\n\n".join(blocks), priority
@@ -203,6 +212,48 @@ def _delta_phrase(recent: int, prior: int, prior_days: int) -> str:
     return f"{recent} vs {prior} ({pct:+.0f}%)"
 
 
+# GA4 keeps processing a day for up to ~48 h; its week ends 2 days back.
+GA4_LAG_DAYS = 2
+# Below this many sessions in either week a percentage misleads, so the
+# change is given as a count. Same threshold as the dashboard.
+SMALL_NUMBERS_SESSIONS = 20
+
+
+def _ga4_week(conn: sqlite3.Connection, site: str, start: str, end: str) -> tuple[int, int, int]:
+    """(sessions, key_events, days_with_rows) from ga4_daily over a range."""
+    row = conn.execute(
+        """
+        SELECT COALESCE(SUM(sessions), 0), COALESCE(SUM(key_events), 0), COUNT(*)
+        FROM ga4_daily WHERE site = ? AND date BETWEEN ? AND ?
+        """,
+        (site, start, end),
+    ).fetchone()
+    return int(row[0]), int(row[1]), int(row[2])
+
+
+def _ga4_line(conn: sqlite3.Connection, site: str, today: datetime.date) -> str:
+    """One digest line of GA4 visitors, honest about gaps and small numbers."""
+    end = today - datetime.timedelta(days=GA4_LAG_DAYS)
+    start = end - datetime.timedelta(days=6)
+    prior_end = start - datetime.timedelta(days=1)
+    prior_start = prior_end - datetime.timedelta(days=6)
+    sessions, key_events, days = _ga4_week(conn, site, start.isoformat(), end.isoformat())
+    p_sessions, _p_key, p_days = _ga4_week(
+        conn, site, prior_start.isoformat(), prior_end.isoformat()
+    )
+    if days == 0:
+        return "visitors: nothing collected this week"
+    events = f", key events {key_events}"
+    if days < 7:
+        return f"visitors: sessions {sessions}{events} (week not fully collected)"
+    if p_days < 7:
+        return f"visitors: sessions {sessions}{events} (no full prior week)"
+    if sessions < SMALL_NUMBERS_SESSIONS or p_sessions < SMALL_NUMBERS_SESSIONS:
+        delta = sessions - p_sessions
+        return f"visitors: sessions {sessions} vs {p_sessions} ({delta:+d}){events}"
+    return f"visitors: sessions {_delta_phrase(sessions, p_sessions, p_days)}{events}"
+
+
 def build_weekly_digest(
     conn: sqlite3.Connection,
     sites: list,
@@ -238,14 +289,18 @@ def build_weekly_digest(
         # collapses leading whitespace, so alignment silently disappears and
         # indented lines run into their heading. Blank lines separate sites.
         if days == 0:
-            lines.append(f"{site.display_name}\nnothing collected this week")
-            continue
-
-        lines.append(
-            f"{site.display_name}\n"
-            f"impressions {_delta_phrase(impressions, p_impressions, p_days)}\n"
-            f"clicks {_delta_phrase(clicks, p_clicks, p_days)}"
-        )
+            block = f"{site.display_name}\nnothing collected this week"
+        else:
+            block = (
+                f"{site.display_name}\n"
+                f"impressions {_delta_phrase(impressions, p_impressions, p_days)}\n"
+                f"clicks {_delta_phrase(clicks, p_clicks, p_days)}"
+            )
+        # Only for sites with GA4 configured: a site without it has no
+        # visitors line rather than a misleading "nothing collected".
+        if getattr(site, "ga4_property_id", None):
+            block += "\n" + _ga4_line(conn, site.property, today)
+        lines.append(block)
 
     failures = conn.execute(
         """

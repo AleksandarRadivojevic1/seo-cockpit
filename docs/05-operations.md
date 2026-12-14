@@ -31,6 +31,23 @@ cd ~/server && docker compose up -d --build seo-cockpit-collector seo-cockpit-da
    days. Until then the site shows as awaiting collection; if the run fails, the
    error is shown.
 
+**Visitor analytics (GA4)**, optional, once per site:
+
+1. In the service account's GCP project, enable the **Google Analytics Data
+   API** (once for all sites).
+2. In GA4 Admin → Property access management, add the service account's email
+   as **Viewer**. Note the numeric property id.
+3. New site: fill in the GA4 fields under **Advanced** in the add-site form
+   (the form checks the service account can read the property). Existing site:
+   add `ga4_property_id` (and `analytics_host` if the site is not served on the
+   Search Console domain, `share_analytics: true` to show the client) to its
+   entry in `sites.yaml` or `user-sites.json`.
+4. Run collection. GA4 backfills 90 days on its first run, and the site page
+   gets a Visitors (GA4) section. Client share links never show it.
+5. For sites you build: mark form submits, WhatsApp clicks and bookings as key
+   events, register `lead_source` as an event-scoped custom dimension, and turn
+   on the internal-traffic filter.
+
 **In config** (for seeds, SERP location and anything version-controlled): add
 an entry to `collector/sites.yaml` (see [The collector](03-collector.md#configuration-collectorsitesyaml)),
 pull on the server, recreate the collector.
@@ -65,6 +82,7 @@ incremental window covers 5 days; run `run --backfill` if the gap is longer).
 |---|---|
 | Collection failed for *site* | GSC refused or errored. Usually the service account lost access, or the property form is wrong (`sc-domain:` vs `https://…/`) |
 | Search data but no CWV for *site* | CrUX and PSI both failed; check `GOOGLE_API_KEY` and quota |
+| GA4 failed for *site* | Usually a 403: the service account is not a Viewer on the GA4 property, or the Data API is not enabled in its GCP project. Search data is unaffected |
 | Weekly digest (Monday 07:00 UTC) | Normal. If it stops arriving, the collector isn't running |
 
 ## Troubleshooting

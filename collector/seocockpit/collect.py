@@ -19,6 +19,7 @@ from typing import Callable
 
 from . import cwv as cwv_module
 from . import db
+from . import ga4 as ga4_module
 from . import gsc as gsc_module
 from .config import Config
 
@@ -74,6 +75,8 @@ def collect_once(
     fetch_analytics: Callable | None = None,
     fetch_cwv_fn: Callable | None = None,
     fetch_query_page_fn: Callable | None = None,
+    ga4_service=None,
+    fetch_ga4_fn: Callable | None = None,
     today: datetime.date | None = None,
 ) -> list[dict]:
     """Run one collection pass over every site in ``config``.
@@ -121,15 +124,26 @@ def collect_once(
             SearchAnalytics``. Defaults to ``gsc.fetch_search_analytics``.
         fetch_cwv_fn: ``(url) -> CwvSnapshot | None``. Defaults to
             ``cwv.fetch_cwv``.
+        ga4_service: An authenticated GA4 Data API client. Defaults to
+            ``ga4.build_service(config.service_account_path)``, built lazily
+            and only when some site has a ``ga4_property_id``.
+        fetch_ga4_fn: ``(service, property_id, host, start, end) -> Ga4Data``.
+            Defaults to ``ga4.fetch_ga4``.
         today: The date to treat as "today" for date-window math. Defaults
             to ``datetime.date.today()``.
 
     Returns:
         A list of one dict per site, in config order:
         ``{"site": property, "status": "success"|"failed", "rows": int,
-        "error": str | None, "cwv_error": str | None}``. ``rows`` is 0 for
-        failed sites. A site with ``status="success"`` and a non-null
-        ``cwv_error`` collected its search data but not its CWV snapshot.
+        "error": str | None, "cwv_error": str | None, "ga4_error": str | None,
+        "ga4_rows": int}``. ``status`` and ``rows`` describe the Search Console
+        collection (``rows`` also counts GA4 rows on success). A site with
+        ``status="success"`` and a non-null ``cwv_error`` collected its search
+        data but not its CWV snapshot; ``ga4_error`` likewise.
+
+    GA4 runs per site BEFORE the Search Console block, in its own try/except,
+    so neither can fail the other: a GA4 outage leaves search data intact, and
+    a Search Console 403 does not skip GA4.
     """
     if today is None:
         today = datetime.date.today()
@@ -143,6 +157,19 @@ def collect_once(
         fetch_cwv_fn = cwv_module.fetch_cwv
     if fetch_query_page_fn is None:
         fetch_query_page_fn = gsc_module.fetch_query_page
+    if fetch_ga4_fn is None:
+        fetch_ga4_fn = ga4_module.fetch_ga4
+
+    # Built once per run and only when needed. A failure here (bad key file,
+    # API library problem) becomes each GA4 site's ga4_error rather than
+    # aborting the run.
+    ga4_setup_error: str | None = None
+    if ga4_service is None and any(site.ga4_property_id for site in config.sites):
+        try:
+            ga4_service = ga4_module.build_service(config.service_account_path)
+        except Exception as e:  # noqa: BLE001 - GA4 must not stop GSC
+            ga4_setup_error = f"ga4: {e}"
+            logger.warning("could not build the GA4 client: %s", e)
 
     # One "now" timestamp for every CWV snapshot captured in this run,
     # derived from `today` (start-of-day UTC) rather than a fresh
@@ -161,6 +188,8 @@ def collect_once(
                 "display_name": site.display_name,
                 "brand_token": site.brand_token,
                 "language": site.language,
+                "ga4_enabled": 1 if site.ga4_property_id else 0,
+                "share_analytics": 1 if site.share_analytics else 0,
                 "updated_at": captured_at,
             }
             for site in config.sites
@@ -176,6 +205,36 @@ def collect_once(
 
     for site in config.sites:
         run_id = db.start_run(conn, site.property)
+
+        ga4_error: str | None = None
+        ga4_rows = 0
+        if site.ga4_property_id:
+            if ga4_setup_error:
+                ga4_error = ga4_setup_error
+            else:
+                try:
+                    ga4_start, ga4_end = ga4_module.ga4_window(
+                        db.latest_ga4_date(conn, site.property),
+                        today,
+                        backfill_days=BACKFILL_DAYS,
+                        force_backfill=(mode == "backfill"),
+                    )
+                    data = fetch_ga4_fn(
+                        ga4_service,
+                        site.ga4_property_id,
+                        site.analytics_host,
+                        ga4_start,
+                        ga4_end,
+                    )
+                    ga4_rows = db.write_ga4(conn, site.property, data, ga4_start, ga4_end)
+                except Exception as e:  # noqa: BLE001 - isolate GA4 from GSC
+                    ga4_error = f"ga4: {e}"
+                    logger.warning(
+                        "GA4 fetch failed for %s (search data unaffected): %s",
+                        site.property,
+                        e,
+                    )
+
         try:
             # A site with no history yet backfills on this run regardless of
             # the run's mode; one with history uses the run's mode. This makes
@@ -242,7 +301,8 @@ def collect_once(
                     e,
                 )
 
-            run_note = "; ".join(n for n in (cwv_error, qp_error) if n) or None
+            rows_written += ga4_rows
+            run_note = "; ".join(n for n in (cwv_error, qp_error, ga4_error) if n) or None
             db.finish_run(conn, run_id, "success", run_note, rows_written)
             results.append(
                 {
@@ -251,17 +311,22 @@ def collect_once(
                     "rows": rows_written,
                     "error": run_note,
                     "cwv_error": cwv_error,
+                    "ga4_error": ga4_error,
+                    "ga4_rows": ga4_rows,
                 }
             )
         except Exception as e:  # noqa: BLE001 - isolate one site's failure
-            db.finish_run(conn, run_id, "failed", str(e), 0)
+            error = "; ".join(n for n in (str(e), ga4_error) if n)
+            db.finish_run(conn, run_id, "failed", error, 0)
             results.append(
                 {
                     "site": site.property,
                     "status": "failed",
                     "rows": 0,
-                    "error": str(e),
+                    "error": error,
                     "cwv_error": None,
+                    "ga4_error": ga4_error,
+                    "ga4_rows": ga4_rows,
                 }
             )
 
