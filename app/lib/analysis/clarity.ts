@@ -11,6 +11,8 @@ import { SMALL_NUMBERS_SESSIONS } from "./ga4";
  */
 
 export const CLARITY_DAYS = 7;
+/** Width of the sessions-per-pull chart. */
+export const CLARITY_CHART_DAYS = 14;
 
 /** Friction metrics in display order, with their labels. */
 export const FRICTION_LABELS: ReadonlyArray<readonly [string, string]> = [
@@ -61,6 +63,17 @@ export function formatShare(row: Pick<ClarityFrictionRow, "sessions" | "sessions
     const affected = Math.round((pct * sessions) / 100);
     return `${affected} of ${sessions} sessions`;
   }
+  return `${pct.toFixed(1)}%`;
+}
+
+/** The same share for a narrow table cell: "1/7" below the threshold. */
+export function formatShareCompact(
+  row: Pick<ClarityFrictionRow, "sessions" | "sessionsPct">
+): string {
+  const sessions = row.sessions ?? 0;
+  const pct = row.sessionsPct ?? 0;
+  if (sessions === 0) return "—";
+  if (sessions < SMALL_NUMBERS_SESSIONS) return `${Math.round((pct * sessions) / 100)}/${sessions}`;
   return `${pct.toFixed(1)}%`;
 }
 

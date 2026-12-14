@@ -17,6 +17,7 @@ import {
   formatDepth,
   formatSeconds,
   formatShare,
+  formatShareCompact,
   pullDate,
 } from "../lib/analysis/clarity";
 import { addDaysUTC, formatISODateUTC } from "../lib/analysis/windows";
@@ -29,6 +30,7 @@ const SITE = "sc-domain:deimos.agency";
 const WAITING = "sc-domain:waiting.example";
 const FAILING = "sc-domain:failing.example";
 const PLAIN = "https://plain.example/";
+const QUIET = "sc-domain:quiet.example";
 const REFERRER = "private-referrer.example";
 const PAGE = "/sr/secret-landing";
 let dir: string;
@@ -64,6 +66,7 @@ beforeAll(() => {
   site.run(WAITING, "waiting", "Waiting", "waiting", 1);
   site.run(FAILING, "failing", "Failing", "failing", 1);
   site.run(PLAIN, "plain", "Plain", "plain", 0);
+  site.run(QUIET, "quiet", "Quiet", "quiet", 1);
 
   // Pulls today and two days ago; yesterday was missed.
   const today = pullAt(asOf);
@@ -94,6 +97,16 @@ beforeAll(() => {
     REFERRER
   );
   call.run(FAILING, today, "totals", 401, "HTTP 401");
+  // A quiet day: pulled and answered, nobody visited.
+  call.run(QUIET, today, "totals", 200, null);
+  db.prepare("INSERT INTO clarity_pull VALUES (?, ?, 0, 0, 0, NULL, NULL, NULL, NULL)").run(
+    QUIET,
+    today
+  );
+  db.prepare("INSERT INTO clarity_friction VALUES (?, ?, '', 'rage_click', 0, 0, 0, 0)").run(
+    QUIET,
+    today
+  );
   db.close();
   process.env.SEO_DB_PATH = dbPath;
   process.env.SEO_SHARE_LINKS_PATH = path.join(dir, "share-links.json");
@@ -157,6 +170,9 @@ describe("clarity helpers", () => {
     expect(formatShare({ sessions: 0, sessionsPct: 0 })).toBe("no sessions");
     expect(formatShare({ sessions: 7, sessionsPct: 14.29 })).toBe("1 of 7 sessions");
     expect(formatShare({ sessions: 40, sessionsPct: 12.5 })).toBe("12.5%");
+    expect(formatShareCompact({ sessions: 0, sessionsPct: 0 })).toBe("—");
+    expect(formatShareCompact({ sessions: 5, sessionsPct: 40 })).toBe("2/5");
+    expect(formatShareCompact({ sessions: 40, sessionsPct: 12.5 })).toBe("12.5%");
   });
 
   it("formats time and depth, keeping unknowns as dashes", () => {
@@ -178,9 +194,13 @@ describe("ClaritySection (admin)", () => {
     expect(html).toContain("41s");
     expect(html).toContain("1 of 7 sessions");
     expect(html).toContain(PAGE);
-    expect(html).toContain("2 of 5 sessions");
+    expect(html).toContain("2/5");
     expect(html).toContain(REFERRER);
-    expect(html).toContain("not collected");
+    // Yesterday had no pull: listed as not collected, never drawn as zero.
+    const notCollected = html.match(/Not collected: ([^.]*)\./)?.[1] ?? "";
+    expect(notCollected).toContain(addDaysUTC(asOf, -1));
+    expect(notCollected).not.toContain(asOf);
+    expect(notCollected).not.toContain(addDaysUTC(asOf, -2));
   });
 
   it("says not collected when the token is set but nothing was pulled", () => {
@@ -189,6 +209,19 @@ describe("ClaritySection (admin)", () => {
     );
     expect(html).toContain("Not collected yet");
     expect(html).not.toContain("Sessions per daily pull");
+    expect(html).not.toContain("Friction");
+  });
+
+  it("shows a quiet pull as zero sessions, with no friction meters", () => {
+    const html = renderToStaticMarkup(
+      <ClaritySection config={config(QUIET, "quiet")} asOf={asOf} />
+    );
+    expect(html).toContain("No sessions in this pull");
+    expect(html).not.toContain("Rage clicks");
+    // The header reports the pull; only the per-page panel, which had no URL
+    // pull in this fixture, says not collected.
+    expect(html).toContain("Last pull ");
+    expect(html.match(/Not collected yet/g)?.length).toBe(1);
   });
 
   it("shows the last failed call", () => {

@@ -1,5 +1,7 @@
 import EmptyState from "./EmptyState";
 import Ga4SessionsChart from "./Ga4SessionsChart";
+import RankedBars from "./RankedBars";
+import type { RankedBar } from "./RankedBars";
 import {
   buildKpis,
   buildSessionsSeries,
@@ -31,6 +33,21 @@ function changeColor(c: Change): string {
     : "text-red-600 dark:text-red-400";
 }
 
+/** Breakdown rows as ranked bars, with engagement and key events on hover. */
+function toBars(rows: Ga4BreakdownRow[]): RankedBar[] {
+  return rows.map((row) => {
+    const engaged = rowEngagementRate(row.engagedSessions, row.sessions);
+    return {
+      label: row.value,
+      value: row.sessions,
+      detail: [
+        { label: "Engaged", value: engaged === null ? "—" : `${engaged}%` },
+        { label: "Key events", value: row.keyEvents },
+      ],
+    };
+  });
+}
+
 function BreakdownTable({
   rows,
   label,
@@ -46,9 +63,9 @@ function BreakdownTable({
       <thead>
         <tr className="text-left text-xs text-muted-foreground">
           <th className="pb-2 font-medium">{label}</th>
-          <th className="pb-2 text-right font-medium">Sessions</th>
-          <th className="pb-2 text-right font-medium">Engaged</th>
-          <th className="pb-2 text-right font-medium">Key events</th>
+          <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Sessions</th>
+          <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Engaged</th>
+          <th className="pb-2 pl-3 text-right font-medium whitespace-nowrap">Key events</th>
         </tr>
       </thead>
       <tbody>
@@ -59,11 +76,11 @@ function BreakdownTable({
               <td className="w-full max-w-0 truncate py-1.5 pr-2" title={row.value}>
                 {row.value}
               </td>
-              <td className="py-1.5 text-right tabular-nums">{row.sessions}</td>
-              <td className="py-1.5 text-right tabular-nums text-muted-foreground">
+              <td className="py-1.5 pl-3 text-right tabular-nums">{row.sessions}</td>
+              <td className="py-1.5 pl-3 text-right tabular-nums text-muted-foreground">
                 {engaged === null ? "—" : `${engaged}%`}
               </td>
-              <td className="py-1.5 text-right tabular-nums">{row.keyEvents}</td>
+              <td className="py-1.5 pl-3 text-right tabular-nums">{row.keyEvents}</td>
             </tr>
           );
         })}
@@ -157,7 +174,11 @@ export default function AnalyticsSection({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className={PANEL}>
           <h2 className={cn(HEADING, "pb-3")}>Where visits come from, 28 days</h2>
-          <BreakdownTable rows={channels} label="Channel" emptyTitle="No sessions in 28 days" />
+          <RankedBars
+            rows={toBars(channels)}
+            valueLabel="Sessions"
+            emptyTitle="No sessions in 28 days"
+          />
           <div className="pt-4" />
           <BreakdownTable
             rows={campaigns}
@@ -189,7 +210,11 @@ export default function AnalyticsSection({
           </section>
           <section className={PANEL}>
             <h2 className={cn(HEADING, "pb-3")}>Landing pages, 28 days</h2>
-            <BreakdownTable rows={pages} label="Path" emptyTitle="No sessions in 28 days" />
+            <RankedBars
+              rows={toBars(pages)}
+              valueLabel="Sessions"
+              emptyTitle="No sessions in 28 days"
+            />
           </section>
         </div>
       </div>
