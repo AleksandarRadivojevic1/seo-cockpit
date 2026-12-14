@@ -109,7 +109,10 @@ CREATE TABLE IF NOT EXISTS sites (
     ga4_enabled  INTEGER NOT NULL DEFAULT 0,
     -- 1 when the client's share link may show visitor analytics. Off by
     -- default: it is a per-client decision, made in the site's config.
-    share_analytics INTEGER NOT NULL DEFAULT 0
+    share_analytics INTEGER NOT NULL DEFAULT 0,
+    -- 1 when the collector holds a Clarity token for the site. Never the
+    -- token itself, which stays in secrets/.
+    clarity_enabled INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS collection_runs (
@@ -271,6 +274,89 @@ CREATE TABLE IF NOT EXISTS ga4_event_daily (
     PRIMARY KEY (site, date, event_name, lead_source)
 );
 
+-- Microsoft Clarity. Every pull covers the 24 hours BEFORE window_end (the
+-- call time, UTC ISO), not a calendar day. Clarity can never be re-queried
+-- for an older window, so every call is logged and every body kept.
+--
+-- clarity_calls: one row per HTTP call, failed ones included. error IS NULL
+-- means success. This is also the quota ledger (see clarity.plan_requests).
+CREATE TABLE IF NOT EXISTS clarity_calls (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    site        TEXT NOT NULL,
+    called_at   TEXT NOT NULL,
+    request     TEXT NOT NULL,
+    http_status INTEGER,
+    error       TEXT
+);
+
+-- The verbatim body of every successful call, so a parsing mistake is fixed
+-- by re-reading bodies, never by calls that can no longer be made.
+CREATE TABLE IF NOT EXISTS clarity_raw (
+    site      TEXT NOT NULL,
+    called_at TEXT NOT NULL,
+    request   TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    PRIMARY KEY (site, called_at, request)
+);
+
+-- Site-wide totals, one row per successful totals pull. A ROW MEANS CLARITY
+-- WAS ASKED AND ANSWERED: a quiet day is a row of zeros, a failed or skipped
+-- pull is no row. Averages are NULL when there were no sessions.
+CREATE TABLE IF NOT EXISTS clarity_pull (
+    site               TEXT NOT NULL,
+    window_end         TEXT NOT NULL,
+    sessions           INTEGER NOT NULL,
+    bot_sessions       INTEGER NOT NULL,
+    distinct_users     INTEGER NOT NULL,
+    pages_per_session  REAL,
+    avg_scroll_depth   REAL,
+    avg_total_seconds  REAL,
+    avg_active_seconds REAL,
+    PRIMARY KEY (site, window_end)
+);
+
+-- Per page (path only, no query string), from the URL request.
+CREATE TABLE IF NOT EXISTS clarity_page (
+    site               TEXT NOT NULL,
+    window_end         TEXT NOT NULL,
+    path               TEXT NOT NULL,
+    sessions           INTEGER,
+    avg_scroll_depth   REAL,
+    avg_active_seconds REAL,
+    avg_total_seconds  REAL,
+    PRIMARY KEY (site, window_end, path)
+);
+
+-- Friction signals: share of sessions with a dead click, rage click, quick
+-- back, excessive scroll, script error or error click. path '' is the whole
+-- site (from the totals request). sessions is the base the share is of.
+CREATE TABLE IF NOT EXISTS clarity_friction (
+    site         TEXT NOT NULL,
+    window_end   TEXT NOT NULL,
+    path         TEXT NOT NULL,
+    metric       TEXT NOT NULL,
+    sessions     INTEGER,
+    sessions_pct REAL,
+    page_views   INTEGER,
+    events       INTEGER,
+    PRIMARY KEY (site, window_end, path, metric)
+);
+
+-- Site-wide distributions from the totals request. dimension: 'browser' |
+-- 'device' | 'os' | 'country' | 'page_title' | 'referrer' (host only) |
+-- 'page' (path only; Clarity counts visits there, not sessions).
+CREATE TABLE IF NOT EXISTS clarity_dist (
+    site       TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    dimension  TEXT NOT NULL,
+    value      TEXT NOT NULL,
+    sessions   INTEGER NOT NULL,
+    PRIMARY KEY (site, window_end, dimension, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_clarity_calls_site_called
+    ON clarity_calls (site, called_at);
+
 CREATE INDEX IF NOT EXISTS idx_ga4_breakdown_site_dim_date
     ON ga4_breakdown_daily (site, dimension, date);
 
@@ -400,6 +486,10 @@ def _migrate_sites(conn: sqlite3.Connection) -> None:
     if "share_analytics" not in columns:
         conn.execute(
             "ALTER TABLE sites ADD COLUMN share_analytics INTEGER NOT NULL DEFAULT 0"
+        )
+    if "clarity_enabled" not in columns:
+        conn.execute(
+            "ALTER TABLE sites ADD COLUMN clarity_enabled INTEGER NOT NULL DEFAULT 0"
         )
     conn.commit()
 
@@ -699,7 +789,7 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
 
     Each row is a mapping with keys: property, slug, display_name,
     brand_token, updated_at, and optionally language (``sr`` when absent)
-    and ga4_enabled / share_analytics (0 when absent).
+    and ga4_enabled / share_analytics / clarity_enabled (0 when absent).
     Re-upserting the same ``property`` updates the existing row in place
     rather than creating a duplicate, so editing ``sites.yaml`` (display
     name, brand token, slug or language) propagates on the next collection
@@ -710,9 +800,9 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
         """
         INSERT INTO sites
             (property, slug, display_name, brand_token, updated_at, active, language,
-             ga4_enabled, share_analytics)
+             ga4_enabled, share_analytics, clarity_enabled)
         VALUES (:property, :slug, :display_name, :brand_token, :updated_at, 1, :language,
-                :ga4_enabled, :share_analytics)
+                :ga4_enabled, :share_analytics, :clarity_enabled)
         ON CONFLICT (property) DO UPDATE SET
             slug = excluded.slug,
             display_name = excluded.display_name,
@@ -721,9 +811,14 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
             active = 1,
             language = excluded.language,
             ga4_enabled = excluded.ga4_enabled,
-            share_analytics = excluded.share_analytics
+            share_analytics = excluded.share_analytics,
+            clarity_enabled = excluded.clarity_enabled
         """,
-        [{"language": "sr", "ga4_enabled": 0, "share_analytics": 0, **row} for row in rows],
+        [
+            {"language": "sr", "ga4_enabled": 0, "share_analytics": 0, "clarity_enabled": 0,
+             **row}
+            for row in rows
+        ],
     )
     conn.commit()
 
@@ -879,3 +974,101 @@ def write_ga4(conn: sqlite3.Connection, site: str, data, start: str, end: str) -
             events,
         )
     return len(daily) + len(breakdowns) + len(events)
+
+
+def clarity_calls_since(conn: sqlite3.Connection, site: str, since: str) -> list[dict]:
+    """This site's Clarity calls at or after ``since`` (ISO), oldest first.
+
+    Rows are ``{"called_at", "request", "ok"}``, the input
+    ``clarity.plan_requests`` expects.
+    """
+    rows = conn.execute(
+        """
+        SELECT called_at, request, error IS NULL
+        FROM clarity_calls WHERE site = ? AND called_at >= ?
+        ORDER BY called_at
+        """,
+        (site, since),
+    ).fetchall()
+    return [{"called_at": at, "request": req, "ok": bool(ok)} for at, req, ok in rows]
+
+
+def record_clarity_call(
+    conn: sqlite3.Connection,
+    site: str,
+    called_at: str,
+    request: str,
+    *,
+    http_status: int | None,
+    error: str | None,
+    body: str | None = None,
+    pull=None,
+) -> int:
+    """Log one Clarity call and, on success, store its body and parsed rows.
+
+    One transaction: the call record, the raw body and the parsed rows land
+    together or not at all. A failed call (``error`` set) writes only its
+    call record, never data rows. ``pull`` is a ``clarity.ClarityPull``.
+    Returns the number of data rows written.
+    """
+    written = 0
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO clarity_calls (site, called_at, request, http_status, error)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (site, called_at, request, http_status, error),
+        )
+        if error is not None or body is None:
+            return 0
+        conn.execute(
+            "INSERT OR REPLACE INTO clarity_raw (site, called_at, request, body) "
+            "VALUES (?, ?, ?, ?)",
+            (site, called_at, request, body),
+        )
+        if pull is None:
+            return 0
+        key = {"site": site, "window_end": called_at}
+        if pull.totals is not None:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO clarity_pull
+                    (site, window_end, sessions, bot_sessions, distinct_users,
+                     pages_per_session, avg_scroll_depth, avg_total_seconds,
+                     avg_active_seconds)
+                VALUES (:site, :window_end, :sessions, :bot_sessions, :distinct_users,
+                        :pages_per_session, :avg_scroll_depth, :avg_total_seconds,
+                        :avg_active_seconds)
+                """,
+                {**key, **pull.totals},
+            )
+            written += 1
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO clarity_page
+                (site, window_end, path, sessions, avg_scroll_depth,
+                 avg_active_seconds, avg_total_seconds)
+            VALUES (:site, :window_end, :path, :sessions, :avg_scroll_depth,
+                    :avg_active_seconds, :avg_total_seconds)
+            """,
+            [{**key, **row} for row in pull.pages],
+        )
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO clarity_friction
+                (site, window_end, path, metric, sessions, sessions_pct, page_views, events)
+            VALUES (:site, :window_end, :path, :metric, :sessions, :sessions_pct,
+                    :page_views, :events)
+            """,
+            [{**key, **row} for row in pull.friction],
+        )
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO clarity_dist (site, window_end, dimension, value, sessions)
+            VALUES (:site, :window_end, :dimension, :value, :sessions)
+            """,
+            [{**key, **row} for row in pull.distributions],
+        )
+        written += len(pull.pages) + len(pull.friction) + len(pull.distributions)
+    return written

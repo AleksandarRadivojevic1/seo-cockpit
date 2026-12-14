@@ -17,6 +17,7 @@ import datetime
 import logging
 from typing import Callable
 
+from . import clarity as clarity_module
 from . import cwv as cwv_module
 from . import db
 from . import ga4 as ga4_module
@@ -66,6 +67,51 @@ def _homepage_url(property: str) -> str:
     return property
 
 
+def _collect_clarity(
+    conn,
+    site: str,
+    token: str,
+    now: datetime.datetime,
+    http_get: Callable | None,
+) -> tuple[int, str | None]:
+    """Make this site's due Clarity calls; returns ``(rows, error)``.
+
+    ``clarity.plan_requests`` picks the calls from the site's call ledger, so
+    a second run the same day (the run-now button, a restart) makes none.
+    Every call is recorded, failed ones included. A body that arrives but
+    does not parse is still stored raw and counted as pulled, since the call
+    cannot be repeated; the parse error is reported so it gets fixed.
+    """
+    since = (now - datetime.timedelta(hours=24)).isoformat()
+    requests, note = clarity_module.plan_requests(
+        db.clarity_calls_since(conn, site, since), now
+    )
+    problems = [note] if note else []
+    rows = 0
+    called_at = now.isoformat()
+    fetch_kwargs = {"http_get": http_get} if http_get is not None else {}
+    for label, dimension in requests:
+        try:
+            body = clarity_module.fetch(token, dimension, **fetch_kwargs)
+        except clarity_module.ClarityError as e:
+            db.record_clarity_call(
+                conn, site, called_at, label, http_status=e.status, error=str(e)
+            )
+            problems.append(f"{label}: {e}")
+            if e.status in clarity_module.STOP_STATUSES:
+                break
+            continue
+        try:
+            pull = clarity_module.PARSERS[label](body)
+        except Exception as e:  # noqa: BLE001 - keep the body whatever happens
+            pull = None
+            problems.append(f"{label}: could not parse ({type(e).__name__}: {e})")
+        rows += db.record_clarity_call(
+            conn, site, called_at, label, http_status=200, error=None, body=body, pull=pull
+        )
+    return rows, ("clarity: " + "; ".join(problems)) if problems else None
+
+
 def collect_once(
     config: Config,
     mode: str = "incremental",
@@ -77,7 +123,10 @@ def collect_once(
     fetch_query_page_fn: Callable | None = None,
     ga4_service=None,
     fetch_ga4_fn: Callable | None = None,
+    clarity_tokens: dict[str, str] | None = None,
+    clarity_http_get: Callable | None = None,
     today: datetime.date | None = None,
+    now: datetime.datetime | None = None,
 ) -> list[dict]:
     """Run one collection pass over every site in ``config``.
 
@@ -129,21 +178,28 @@ def collect_once(
             and only when some site has a ``ga4_property_id``.
         fetch_ga4_fn: ``(service, property_id, host, start, end) -> Ga4Data``.
             Defaults to ``ga4.fetch_ga4``.
+        clarity_tokens: ``{slug: token}``. Defaults to the tokens file beside
+            the service account key (``clarity.tokens_path_for``); a site
+            without a token has no Clarity.
+        clarity_http_get: ``(url, token) -> (status, body)``, for tests.
+            Defaults to the real HTTP call.
         today: The date to treat as "today" for date-window math. Defaults
             to ``datetime.date.today()``.
+        now: The UTC time Clarity calls are stamped with and guarded
+            against. Defaults to the current time.
 
     Returns:
         A list of one dict per site, in config order:
         ``{"site": property, "status": "success"|"failed", "rows": int,
         "error": str | None, "cwv_error": str | None, "ga4_error": str | None,
-        "ga4_rows": int}``. ``status`` and ``rows`` describe the Search Console
+        "ga4_rows": int, "clarity_error": str | None, "clarity_rows": int}``. ``status`` and ``rows`` describe the Search Console
         collection (``rows`` also counts GA4 rows on success). A site with
         ``status="success"`` and a non-null ``cwv_error`` collected its search
         data but not its CWV snapshot; ``ga4_error`` likewise.
 
     GA4 runs per site BEFORE the Search Console block, in its own try/except,
     so neither can fail the other: a GA4 outage leaves search data intact, and
-    a Search Console 403 does not skip GA4.
+    a Search Console 403 does not skip GA4. Clarity follows the same rule.
     """
     if today is None:
         today = datetime.date.today()
@@ -159,6 +215,13 @@ def collect_once(
         fetch_query_page_fn = gsc_module.fetch_query_page
     if fetch_ga4_fn is None:
         fetch_ga4_fn = ga4_module.fetch_ga4
+    if clarity_tokens is None:
+        clarity_tokens = clarity_module.load_tokens(
+            clarity_module.tokens_path_for(config.service_account_path)
+        )
+    if now is None:
+        now = datetime.datetime.now(datetime.timezone.utc)
+    now = now.replace(microsecond=0)
 
     # Built once per run and only when needed. A failure here (bad key file,
     # API library problem) becomes each GA4 site's ga4_error rather than
@@ -190,6 +253,7 @@ def collect_once(
                 "language": site.language,
                 "ga4_enabled": 1 if site.ga4_property_id else 0,
                 "share_analytics": 1 if site.share_analytics else 0,
+                "clarity_enabled": 1 if site.slug in clarity_tokens else 0,
                 "updated_at": captured_at,
             }
             for site in config.sites
@@ -234,6 +298,23 @@ def collect_once(
                         site.property,
                         e,
                     )
+
+        clarity_error: str | None = None
+        clarity_rows = 0
+        token = clarity_tokens.get(site.slug)
+        if token:
+            try:
+                clarity_rows, clarity_error = _collect_clarity(
+                    conn, site.property, token, now, clarity_http_get
+                )
+            except Exception as e:  # noqa: BLE001 - isolate Clarity from GSC
+                clarity_error = f"clarity: {e}"
+            if clarity_error:
+                logger.warning(
+                    "Clarity incomplete for %s (search data unaffected): %s",
+                    site.property,
+                    clarity_error,
+                )
 
         try:
             # A site with no history yet backfills on this run regardless of
@@ -301,8 +382,11 @@ def collect_once(
                     e,
                 )
 
-            rows_written += ga4_rows
-            run_note = "; ".join(n for n in (cwv_error, qp_error, ga4_error) if n) or None
+            rows_written += ga4_rows + clarity_rows
+            run_note = (
+                "; ".join(n for n in (cwv_error, qp_error, ga4_error, clarity_error) if n)
+                or None
+            )
             db.finish_run(conn, run_id, "success", run_note, rows_written)
             results.append(
                 {
@@ -313,10 +397,12 @@ def collect_once(
                     "cwv_error": cwv_error,
                     "ga4_error": ga4_error,
                     "ga4_rows": ga4_rows,
+                    "clarity_error": clarity_error,
+                    "clarity_rows": clarity_rows,
                 }
             )
         except Exception as e:  # noqa: BLE001 - isolate one site's failure
-            error = "; ".join(n for n in (str(e), ga4_error) if n)
+            error = "; ".join(n for n in (str(e), ga4_error, clarity_error) if n)
             db.finish_run(conn, run_id, "failed", error, 0)
             results.append(
                 {
@@ -327,6 +413,8 @@ def collect_once(
                     "cwv_error": None,
                     "ga4_error": ga4_error,
                     "ga4_rows": ga4_rows,
+                    "clarity_error": clarity_error,
+                    "clarity_rows": clarity_rows,
                 }
             )
 

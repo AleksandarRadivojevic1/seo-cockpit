@@ -118,7 +118,7 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     """Build a problem alert from ``collect_once`` results, or None if clean.
 
     Returns ``(title, message, priority)``. ``None`` means every site
-    succeeded with no CWV or GA4 error -- the silent case, which is the
+    succeeded with no CWV, GA4 or Clarity error -- the silent case, which is the
     normal one.
 
     A failed site outranks a CWV-degraded one: losing search data is losing
@@ -130,8 +130,9 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     # GA4 runs independently of search data, so its failure is reported for
     # every site that has one, failed or not.
     ga4_failed = [r for r in results if r.get("ga4_error")]
+    clarity_failed = [r for r in results if r.get("clarity_error")]
 
-    if not failed and not degraded and not ga4_failed:
+    if not failed and not degraded and not ga4_failed and not clarity_failed:
         return None
 
     # Formatting note from the real ntfy client: it COLLAPSES leading
@@ -145,6 +146,8 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
         blocks.append(f"SEARCH DATA OK, CWV FAILED: {r['site']}\n{r['cwv_error']}")
     for r in ga4_failed:
         blocks.append(f"GA4 FAILED: {r['site']}\n{r['ga4_error']}")
+    for r in clarity_failed:
+        blocks.append(f"CLARITY FAILED: {r['site']}\n{r['clarity_error']}")
 
     succeeded = sum(1 for r in results if r.get("status") == "success")
     blocks.append(f"{succeeded}/{len(results)} sites collected search data.")
@@ -155,8 +158,11 @@ def summarize_failures(results: list[dict]) -> tuple[str, str, int] | None:
     elif degraded:
         title = f"seo-cockpit: CWV degraded on {len(degraded)} site(s)"
         priority = PRIORITY_DEFAULT
-    else:
+    elif ga4_failed:
         title = f"seo-cockpit: GA4 failed on {len(ga4_failed)} site(s)"
+        priority = PRIORITY_DEFAULT
+    else:
+        title = f"seo-cockpit: Clarity failed on {len(clarity_failed)} site(s)"
         priority = PRIORITY_DEFAULT
 
     return title, "\n\n".join(blocks), priority
