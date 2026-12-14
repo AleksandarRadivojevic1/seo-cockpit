@@ -82,6 +82,9 @@ class Site:
     # never count. Defaults to the GSC property's domain; the www. form is
     # always accepted too (see ``ga4.host_filter_values``).
     analytics_host: str | None = None
+    # Whether the client's share link shows visitor analytics. OFF unless set:
+    # showing a client their visitor numbers is a per-client decision.
+    share_analytics: bool = False
 
 
 @dataclass(frozen=True)
@@ -171,6 +174,7 @@ def _site_from_dict(raw: Mapping, source: str) -> Site | None:
         serp_location=raw.get("serp_location") or None,
         language=_report_language(raw, source),
         **_ga4_fields(raw, source, strict=False),
+        share_analytics=raw.get("share_analytics") is True,
     )
 
 
@@ -261,6 +265,9 @@ def load_config(
                 serp_location=raw_site.get("serp_location") or None,
                 language=_report_language(raw_site, f"sites[{index}] of {config_path}"),
                 **_ga4_fields(raw_site, f"sites[{index}] of {config_path}", strict=True),
+                # Only a literal true switches it on; "yes" or 1 by mistake
+                # must not expose a client's numbers.
+                share_analytics=raw_site.get("share_analytics") is True,
             )
         )
 

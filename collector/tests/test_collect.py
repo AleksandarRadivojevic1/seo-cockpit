@@ -792,6 +792,9 @@ def test_ga4_is_fetched_only_for_sites_with_a_property_id(tmp_path, conn):
     assert by_site[SITE_B]["ga4_rows"] == 0
     flags = dict(conn.execute("SELECT property, ga4_enabled FROM sites"))
     assert flags == {SITE_A: 1, SITE_B: 0}
+    # Visitor analytics stay off for clients unless the config says otherwise.
+    shared = dict(conn.execute("SELECT property, share_analytics FROM sites"))
+    assert shared == {SITE_A: 0, SITE_B: 0}
 
 
 def test_a_ga4_failure_leaves_search_data_successful_and_is_reported(tmp_path, conn):

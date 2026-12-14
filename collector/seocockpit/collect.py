@@ -189,6 +189,7 @@ def collect_once(
                 "brand_token": site.brand_token,
                 "language": site.language,
                 "ga4_enabled": 1 if site.ga4_property_id else 0,
+                "share_analytics": 1 if site.share_analytics else 0,
                 "updated_at": captured_at,
             }
             for site in config.sites

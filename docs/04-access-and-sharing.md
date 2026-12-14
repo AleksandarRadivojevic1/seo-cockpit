@@ -53,6 +53,14 @@ site page:
 
 <img src="images/share-live.png" width="500" alt="The client's live data view">
 
+**Visitor analytics on the Live data tab** appear only for a site with
+`share_analytics: true` (off by default) and a GA4 property. The client gets a
+"Website visitors" section: sessions, new users, enquiries and engagement for
+the week, a 90-day sessions chart, how visitors found the site (GA4 channel),
+first pages visited, and key events in plain words. They never see campaign
+names, source / medium, `lead_source` values, GA4 ids, collection errors or
+links into GA4; your admin "Visitors (GA4)" section is never rendered for them.
+
 ## The client report
 
 `/site/<slug>/report` (and the same report on a share link):

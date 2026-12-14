@@ -56,7 +56,7 @@ function BreakdownTable({
           const engaged = rowEngagementRate(row.engagedSessions, row.sessions);
           return (
             <tr key={row.value} className="border-t border-border/60">
-              <td className="max-w-0 truncate py-1.5 pr-2" title={row.value}>
+              <td className="w-full max-w-0 truncate py-1.5 pr-2" title={row.value}>
                 {row.value}
               </td>
               <td className="py-1.5 text-right tabular-nums">{row.sessions}</td>
@@ -158,7 +158,7 @@ export default function AnalyticsSection({
         <section className={PANEL}>
           <h2 className={cn(HEADING, "pb-3")}>Where visits come from, 28 days</h2>
           <BreakdownTable rows={channels} label="Channel" emptyTitle="No sessions in 28 days" />
-          <h3 className="pt-4 pb-2 text-xs font-medium text-muted-foreground">Source / medium</h3>
+          <div className="pt-4" />
           <BreakdownTable
             rows={campaigns}
             label="Source / medium"

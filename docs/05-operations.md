@@ -37,8 +37,11 @@ cd ~/server && docker compose up -d --build seo-cockpit-collector seo-cockpit-da
    API** (once for all sites).
 2. In GA4 Admin → Property access management, add the service account's email
    as **Viewer**. Note the numeric property id.
-3. Add `ga4_property_id` (and `analytics_host` if the site is not served on the
-   Search Console domain) to the site in `sites.yaml` or `user-sites.json`.
+3. New site: fill in the GA4 fields under **Advanced** in the add-site form
+   (the form checks the service account can read the property). Existing site:
+   add `ga4_property_id` (and `analytics_host` if the site is not served on the
+   Search Console domain, `share_analytics: true` to show the client) to its
+   entry in `sites.yaml` or `user-sites.json`.
 4. Run collection. GA4 backfills 90 days on its first run, and the site page
    gets a Visitors (GA4) section. Client share links never show it.
 5. For sites you build: mark form submits, WhatsApp clicks and bookings as key

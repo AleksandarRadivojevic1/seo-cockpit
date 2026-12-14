@@ -8,7 +8,8 @@ import { ChartTooltip } from "./charts/tooltip";
 import { Grid } from "./charts/grid";
 import { XAxis } from "./charts/x-axis";
 import { YAxis } from "./charts/y-axis";
-import type { SessionsPoint } from "../lib/analysis/ga4";
+
+type Point = { date: string; sessions: number | null; keyEvents?: number | null };
 
 // Same accent as TrendChart's clicks: the lead metric gets the colour, the
 // secondary one stays the muted grey.
@@ -20,7 +21,14 @@ const KEY_EVENTS_STROKE = chartCssVars.lineSecondary;
  * never collected and breaks the line (the vendored area chart is patched for
  * that, see TrendChart); a 0 day was collected and sits on the axis.
  */
-export default function Ga4SessionsChart({ data }: { data: SessionsPoint[] }) {
+export default function Ga4SessionsChart({
+  data,
+  showKeyEvents = true,
+}: {
+  data: Point[];
+  /** Off on the client view, which lists key events separately in words. */
+  showKeyEvents?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
@@ -32,14 +40,16 @@ export default function Ga4SessionsChart({ data }: { data: SessionsPoint[] }) {
           />
           Sessions
         </span>
-        <span className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: KEY_EVENTS_STROKE }}
-          />
-          Key events (right axis)
-        </span>
+        {showKeyEvents ? (
+          <span className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: KEY_EVENTS_STROKE }}
+            />
+            Key events (right axis)
+          </span>
+        ) : null}
       </div>
       {/* aspectRatio="" releases the height to the sized parent; see the
           long note in TrendChart for why omitting the prop does not. */}
@@ -47,7 +57,7 @@ export default function Ga4SessionsChart({ data }: { data: SessionsPoint[] }) {
         <AreaChart
           aspectRatio=""
           className="h-full"
-          data={data}
+          data={data as Record<string, unknown>[]}
           margin={{ top: 20, right: 52, bottom: 32, left: 44 }}
           status="ready"
           xDataKey="date"
@@ -55,15 +65,17 @@ export default function Ga4SessionsChart({ data }: { data: SessionsPoint[] }) {
           <Grid horizontal />
           <XAxis />
           <YAxis numTicks={4} />
-          <YAxis numTicks={4} orientation="right" yAxisId="right" />
+          {showKeyEvents ? <YAxis numTicks={4} orientation="right" yAxisId="right" /> : null}
           <ChartTooltip />
-          <Area
-            curve={curveMonotoneX}
-            dataKey="keyEvents"
-            fillOpacity={0}
-            stroke={KEY_EVENTS_STROKE}
-            yAxisId="right"
-          />
+          {showKeyEvents ? (
+            <Area
+              curve={curveMonotoneX}
+              dataKey="keyEvents"
+              fillOpacity={0}
+              stroke={KEY_EVENTS_STROKE}
+              yAxisId="right"
+            />
+          ) : null}
           <Area
             curve={curveMonotoneX}
             dataKey="sessions"

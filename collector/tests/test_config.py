@@ -333,3 +333,11 @@ def test_non_numeric_ga4_property_id_in_user_sites_is_dropped_not_fatal(tmp_path
     assert b.ga4_property_id == "42"
     # URL-prefix property: host without the www. prefix.
     assert b.analytics_host == "b.com"
+
+
+def test_share_analytics_is_off_unless_literally_true(tmp_path):
+    for raw, expected in (("true", True), ('"yes"', False), ("1", False), (None, False)):
+        extra = f"    share_analytics: {raw}" if raw is not None else ""
+        path = _write_ga4_yaml(tmp_path, '"1"', extra=extra)
+        config = load_config(path, user_sites_path=tmp_path / "none.json")
+        assert config.sites[0].share_analytics is expected, raw

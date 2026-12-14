@@ -79,6 +79,7 @@ sites:
     serp_location: "Leskovac, Serbia"    # optional: SerpApi location for SERP checks
     ga4_property_id: "553749505"         # optional: GA4 numeric property id
     analytics_host: "example.com"        # optional: defaults to the property's domain
+    share_analytics: true                # optional: show visitors on client share links (only literal true)
 ```
 
 Without `discover_seeds`, seeds are derived from the site's own page URLs. Hand
@@ -89,7 +90,10 @@ Sites added from the dashboard live in `user-sites.json` (`SEO_USER_SITES_PATH`)
 and are merged with `sites.yaml` on every run; a broken entry is skipped, never
 fatal. A non-numeric `ga4_property_id` fails loading in `sites.yaml` but is only
 ignored (logged) in `user-sites.json`. The dashboard keeps both GA4 keys when it
-rewrites that file; for now they are added by hand there. A site removed from both is marked inactive, and its history stays.
+rewrites that file, and the add-site form sets them for new sites (checking the
+GA4 id against the list the collector publishes in `accessible-properties.json`
+under `ga4_properties`). The weekly digest adds a "visitors" line for every site
+with GA4. A site removed from both is marked inactive, and its history stays.
 
 ## Environment
 

@@ -106,7 +106,10 @@ CREATE TABLE IF NOT EXISTS sites (
     -- 1 when the site has a GA4 property configured. A flag, never the id:
     -- it lets the dashboard tell "not configured" from "configured, nothing
     -- collected yet" without reading config it has no business seeing.
-    ga4_enabled  INTEGER NOT NULL DEFAULT 0
+    ga4_enabled  INTEGER NOT NULL DEFAULT 0,
+    -- 1 when the client's share link may show visitor analytics. Off by
+    -- default: it is a per-client decision, made in the site's config.
+    share_analytics INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS collection_runs (
@@ -394,6 +397,10 @@ def _migrate_sites(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE sites ADD COLUMN language TEXT NOT NULL DEFAULT 'sr'")
     if "ga4_enabled" not in columns:
         conn.execute("ALTER TABLE sites ADD COLUMN ga4_enabled INTEGER NOT NULL DEFAULT 0")
+    if "share_analytics" not in columns:
+        conn.execute(
+            "ALTER TABLE sites ADD COLUMN share_analytics INTEGER NOT NULL DEFAULT 0"
+        )
     conn.commit()
 
 
@@ -692,7 +699,7 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
 
     Each row is a mapping with keys: property, slug, display_name,
     brand_token, updated_at, and optionally language (``sr`` when absent)
-    and ga4_enabled (0 when absent).
+    and ga4_enabled / share_analytics (0 when absent).
     Re-upserting the same ``property`` updates the existing row in place
     rather than creating a duplicate, so editing ``sites.yaml`` (display
     name, brand token, slug or language) propagates on the next collection
@@ -703,9 +710,9 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
         """
         INSERT INTO sites
             (property, slug, display_name, brand_token, updated_at, active, language,
-             ga4_enabled)
+             ga4_enabled, share_analytics)
         VALUES (:property, :slug, :display_name, :brand_token, :updated_at, 1, :language,
-                :ga4_enabled)
+                :ga4_enabled, :share_analytics)
         ON CONFLICT (property) DO UPDATE SET
             slug = excluded.slug,
             display_name = excluded.display_name,
@@ -713,9 +720,10 @@ def upsert_sites(conn: sqlite3.Connection, rows: Iterable[Mapping]) -> None:
             updated_at = excluded.updated_at,
             active = 1,
             language = excluded.language,
-            ga4_enabled = excluded.ga4_enabled
+            ga4_enabled = excluded.ga4_enabled,
+            share_analytics = excluded.share_analytics
         """,
-        [{"language": "sr", "ga4_enabled": 0, **row} for row in rows],
+        [{"language": "sr", "ga4_enabled": 0, "share_analytics": 0, **row} for row in rows],
     )
     conn.commit()
 

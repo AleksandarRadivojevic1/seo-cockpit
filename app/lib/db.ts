@@ -560,6 +560,24 @@ export function ga4Enabled(property: string, db: Database.Database = getDb()): b
   return row?.enabled === 1;
 }
 
+/**
+ * Whether this site's client share links may show visitor analytics. Off
+ * unless the site's config says so, and off on a database the collector has
+ * not migrated yet.
+ */
+export function shareAnalyticsEnabled(
+  property: string,
+  db: Database.Database = getDb()
+): boolean {
+  if (!hasTable(db, "sites") || !hasSitesColumn(db, "share_analytics")) return false;
+  const row = db
+    .prepare<[string], { enabled: number }>(
+      "SELECT share_analytics AS enabled FROM sites WHERE property = ?"
+    )
+    .get(property);
+  return row?.enabled === 1;
+}
+
 export function ga4DailyInRange(
   site: string,
   start: string,

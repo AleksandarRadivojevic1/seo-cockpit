@@ -6,6 +6,7 @@ import BrandRing from "./BrandRing";
 import CountryMap from "./CountryMap";
 import CwvPanel from "./CwvPanel";
 import Cannibalization from "./Cannibalization";
+import ClientAnalytics from "./ClientAnalytics";
 import DemandGaps from "./DemandGaps";
 import SerpCompetitors from "./SerpCompetitors";
 import EmptyState from "./EmptyState";
@@ -37,6 +38,7 @@ import {
   totalsInRange,
 } from "../lib/db";
 import type { SiteConfig, TotalsRow } from "../lib/db";
+import { buildClientAnalytics } from "../lib/clientAnalytics";
 import { buildSiteSummary } from "../lib/portfolio";
 import type { SiteSummary } from "../lib/portfolio";
 import { cn } from "../lib/utils";
@@ -118,7 +120,9 @@ export function buildTrendSeries(rows: TotalsRow[], start: string, end: string):
  *
  * `audience` is required, not defaulted, so no caller can forget it: anything
  * admin-only (the GA4 visitors section, whose campaign and source names can
- * name outreach lists or other clients) renders only for "admin".
+ * name outreach lists or other clients) renders only for "admin". A client
+ * gets the narrow ClientAnalytics instead, and only when the site's
+ * `share_analytics` is on.
  */
 export type DashboardAudience = "admin" | "client";
 
@@ -182,6 +186,8 @@ export default function SiteDashboard({
   // copy -- collapsing them would be the exact conflation this project
   // forbids (see lib/portfolio.ts's DataState doc).
   const showChart = summary.dataState === "ok" || summary.dataState === "collecting";
+  const clientAnalytics =
+    audience === "client" ? buildClientAnalytics(config.property, asOf) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -215,6 +221,7 @@ export default function SiteDashboard({
       </div>
 
       {audience === "admin" && <AnalyticsSection config={config} asOf={asOf} />}
+      {clientAnalytics && <ClientAnalytics data={clientAnalytics} />}
 
       <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
         <div className="flex items-baseline justify-between gap-2">
