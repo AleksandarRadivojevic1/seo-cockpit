@@ -1,0 +1,197 @@
+[
+ {
+  "metricName": "DeadClickCount",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 16.67,
+    "sessionsWithoutMetricPercentage": 83.33,
+    "pagesViews": "2",
+    "subTotal": "3"
+   }
+  ]
+ },
+ {
+  "metricName": "ExcessiveScroll",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0"
+   }
+  ]
+ },
+ {
+  "metricName": "RageClickCount",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 8.33,
+    "sessionsWithoutMetricPercentage": 91.67,
+    "pagesViews": "1",
+    "subTotal": "4"
+   }
+  ]
+ },
+ {
+  "metricName": "QuickbackClick",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 25,
+    "sessionsWithoutMetricPercentage": 75,
+    "pagesViews": "3",
+    "subTotal": "3"
+   }
+  ]
+ },
+ {
+  "metricName": "ScriptErrorCount",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0"
+   }
+  ]
+ },
+ {
+  "metricName": "ErrorClickCount",
+  "information": [
+   {
+    "sessionsCount": "12",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0"
+   }
+  ]
+ },
+ {
+  "metricName": "ScrollDepth",
+  "information": [
+   {
+    "averageScrollDepth": 61.5
+   }
+  ]
+ },
+ {
+  "metricName": "Traffic",
+  "information": [
+   {
+    "totalSessionCount": "12",
+    "totalBotSessionCount": "2",
+    "distinctUserCount": "10",
+    "pagesPerSessionPercentage": 1.75
+   }
+  ]
+ },
+ {
+  "metricName": "EngagementTime",
+  "information": [
+   {
+    "totalTime": "95",
+    "activeTime": "41"
+   }
+  ]
+ },
+ {
+  "metricName": "Browser",
+  "information": [
+   {
+    "name": "ChromeMobile",
+    "sessionsCount": "7"
+   },
+   {
+    "name": "Chrome",
+    "sessionsCount": "5"
+   }
+  ]
+ },
+ {
+  "metricName": "Device",
+  "information": [
+   {
+    "name": "Mobile",
+    "sessionsCount": "7"
+   },
+   {
+    "name": "PC",
+    "sessionsCount": "5"
+   }
+  ]
+ },
+ {
+  "metricName": "OS",
+  "information": [
+   {
+    "name": "Android",
+    "sessionsCount": "7"
+   },
+   {
+    "name": "Windows",
+    "sessionsCount": "5"
+   }
+  ]
+ },
+ {
+  "metricName": "Country",
+  "information": [
+   {
+    "name": "Serbia",
+    "sessionsCount": "11"
+   },
+   {
+    "name": "Germany",
+    "sessionsCount": "1"
+   }
+  ]
+ },
+ {
+  "metricName": "PageTitle",
+  "information": [
+   {
+    "name": "Deimos",
+    "sessionsCount": "9"
+   }
+  ]
+ },
+ {
+  "metricName": "ReferrerUrl",
+  "information": [
+   {
+    "name": "https://www.google.com/",
+    "sessionsCount": "6"
+   },
+   {
+    "name": null,
+    "sessionsCount": "4"
+   },
+   {
+    "name": "https://www.google.com/search?q=private",
+    "sessionsCount": "2"
+   }
+  ]
+ },
+ {
+  "metricName": "PopularPages",
+  "information": [
+   {
+    "url": "https://deimos.agency/sr?utm_source=x&email=a@b.c",
+    "visitsCount": "6"
+   },
+   {
+    "url": "https://deimos.agency/sr#kontakt",
+    "visitsCount": "2"
+   },
+   {
+    "url": "https://deimos.agency/en/work",
+    "visitsCount": "3"
+   }
+  ]
+ }
+]

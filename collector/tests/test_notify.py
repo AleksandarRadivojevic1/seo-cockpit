@@ -320,6 +320,23 @@ def test_a_ga4_error_alone_alerts_at_normal_priority():
     assert priority == notify.PRIORITY_DEFAULT
 
 
+def test_a_clarity_error_alone_alerts_at_normal_priority():
+    results = [
+        {"site": "a", "status": "success", "error": None,
+         "clarity_error": "clarity: totals: HTTP 401"},
+        {"site": "b", "status": "success", "error": None, "clarity_error": None},
+    ]
+    title, message, priority = notify.summarize_failures(results)
+    assert title == "seo-cockpit: Clarity failed on 1 site(s)"
+    assert "CLARITY FAILED: a\nclarity: totals: HTTP 401" in message
+    assert priority == notify.PRIORITY_DEFAULT
+
+
+def test_a_clean_run_with_clarity_stays_silent():
+    results = [{"site": "a", "status": "success", "error": None, "clarity_error": None}]
+    assert notify.summarize_failures(results) is None
+
+
 class FakeGa4Site(FakeSite):
     ga4_property_id = "553749505"
 

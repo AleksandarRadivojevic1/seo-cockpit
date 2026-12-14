@@ -60,6 +60,8 @@ the week, a 90-day sessions chart, how visitors found the site (GA4 channel),
 first pages visited, and key events in plain words. They never see campaign
 names, source / medium, `lead_source` values, GA4 ids, collection errors or
 links into GA4; your admin "Visitors (GA4)" section is never rendered for them.
+Clarity's "Page experience" section is admin only too, whatever
+`share_analytics` says.
 
 ## The client report
 

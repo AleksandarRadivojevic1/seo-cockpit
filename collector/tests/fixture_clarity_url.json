@@ -1,0 +1,122 @@
+[
+ {
+  "metricName": "DeadClickCount",
+  "information": [
+   {
+    "sessionsCount": "6",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0",
+    "Url": "https://deimos.agency/sr"
+   },
+   {
+    "sessionsCount": "2",
+    "sessionsWithMetricPercentage": 50,
+    "sessionsWithoutMetricPercentage": 50,
+    "pagesViews": "1",
+    "subTotal": "2",
+    "Url": "https://deimos.agency/sr?utm_source=ig"
+   },
+   {
+    "sessionsCount": "4",
+    "sessionsWithMetricPercentage": 25,
+    "sessionsWithoutMetricPercentage": 75,
+    "pagesViews": "1",
+    "subTotal": "1",
+    "Url": "https://deimos.agency/en/work"
+   }
+  ]
+ },
+ {
+  "metricName": "RageClickCount",
+  "information": [
+   {
+    "sessionsCount": "6",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0",
+    "Url": "https://deimos.agency/sr"
+   },
+   {
+    "sessionsCount": "2",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0",
+    "Url": "https://deimos.agency/sr?utm_source=ig"
+   },
+   {
+    "sessionsCount": "4",
+    "sessionsWithMetricPercentage": 0,
+    "sessionsWithoutMetricPercentage": 100,
+    "pagesViews": "0",
+    "subTotal": "0",
+    "Url": "https://deimos.agency/en/work"
+   }
+  ]
+ },
+ {
+  "metricName": "ScrollDepth",
+  "information": [
+   {
+    "Url": "https://deimos.agency/sr",
+    "averageScrollDepth": 40.0
+   },
+   {
+    "Url": "https://deimos.agency/sr?utm_source=ig",
+    "averageScrollDepth": 80.0
+   },
+   {
+    "Url": "https://deimos.agency/en/work",
+    "averageScrollDepth": null
+   }
+  ]
+ },
+ {
+  "metricName": "Traffic",
+  "information": [
+   {
+    "Url": "https://deimos.agency/sr",
+    "totalSessionCount": "6",
+    "totalBotSessionCount": "0",
+    "distinctUserCount": "5",
+    "pagesPerSessionPercentage": 1.2
+   },
+   {
+    "Url": "https://deimos.agency/sr?utm_source=ig",
+    "totalSessionCount": "2",
+    "totalBotSessionCount": "0",
+    "distinctUserCount": "2",
+    "pagesPerSessionPercentage": 1
+   },
+   {
+    "Url": "https://deimos.agency/en/work",
+    "totalSessionCount": "4",
+    "totalBotSessionCount": "1",
+    "distinctUserCount": "4",
+    "pagesPerSessionPercentage": 2
+   }
+  ]
+ },
+ {
+  "metricName": "EngagementTime",
+  "information": [
+   {
+    "Url": "https://deimos.agency/sr",
+    "totalTime": "60",
+    "activeTime": "30"
+   },
+   {
+    "Url": "https://deimos.agency/en/work",
+    "totalTime": "20",
+    "activeTime": "10"
+   }
+  ]
+ },
+ {
+  "metricName": "Device",
+  "information": []
+ }
+]
