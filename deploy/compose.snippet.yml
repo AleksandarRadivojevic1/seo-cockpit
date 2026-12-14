@@ -102,12 +102,12 @@ services:
     volumes:
       # The database. READ-WRITE here: this is the only writer.
       - ./seo-cockpit/data:/app/data
-      # Backup target on the NVMe drive — a DIFFERENT PHYSICAL DEVICE from
-      # the SD card holding data/. That separation is the whole point: a
-      # snapshot beside the original survives an accidental delete but not a
-      # dead card, which is the likelier way to lose a Pi's storage.
-      # 458G there against ~600KB a snapshot, so retention is free.
-      - /media/library/backups/seo-cockpit:/backups
+      # Backup target on the SD card — a DIFFERENT PHYSICAL DEVICE from the
+      # NVMe drive that holds data/ (~/server is a bind mount of
+      # /media/library/.appdata/server since 2026-10-21). That separation is
+      # the whole point: a snapshot beside the original survives an accidental
+      # delete but not a dead drive. ~2MB a snapshot, 14 kept.
+      - /home/acko/backups/seo-cockpit:/backups
       # Config and credentials, both read-only. sites.yaml resolves db_path and
       # service_account_path RELATIVE to the working directory, which is why
       # the mounts land at /app/data and /app/secrets exactly.

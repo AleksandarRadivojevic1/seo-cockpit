@@ -89,13 +89,17 @@ render its empty state.
 
 The collector snapshots it after every run, keeping the **14 most recent** days:
 
-- **Target: `/media/library/backups/seo-cockpit`** on the NVMe drive, mounted
-  into the collector at `/backups`. A different physical device from the SD
-  card by design — a copy beside the original survives a bad `rm`, but not a
-  dead card, and card failure is the likelier way to lose a Pi's storage.
+- **Target: `/home/acko/backups/seo-cockpit`** on the SD card, mounted into
+  the collector at `/backups`. Since 2026-10-21 `~/server` (and with it
+  `data/seo.db`) is a bind mount of `/media/library/.appdata/server` on the
+  NVMe drive, so the snapshots sit on the *other* physical device by design: a
+  copy beside the original survives a bad `rm`, but not a dead drive. If
+  either path moves, keep them on different devices; `findmnt -T <path>` shows
+  which device a path is on.
 - **`SEO_BACKUP_DIR` unset disables backups.** There is no fallback path on
-  purpose: the only default available would be the SD card, and a backup that
-  dies with its original is worse than none because it looks like protection.
+  purpose: any default would sit beside the database on the same device, and a
+  backup that dies with its original is worse than none because it looks like
+  protection.
 - Snapshots use SQLite's **online backup API**, not `cp`. Copying a live
   database can capture a page mid-write and produce a file that opens fine and
   is subtly corrupt. This also needs no `sqlite3` binary — the Pi has none.
@@ -106,7 +110,9 @@ Verify after a deploy:
 
 ```bash
 docker exec seo-cockpit-collector printenv SEO_BACKUP_DIR   # must print /backups
-ls -la /media/library/backups/seo-cockpit                   # seo-<date>.db
+ls -la ~/backups/seo-cockpit                               # seo-<date>.db, newest from today
+findmnt -T ~/backups/seo-cockpit -o SOURCE                  # /dev/mmcblk0p2 (SD card)
+findmnt -T ~/server/seo-cockpit/data -o SOURCE              # /dev/nvme0n1p1[...] (NVMe)
 ```
 
 ### Restoring a snapshot
@@ -125,9 +131,9 @@ docker compose stop seo-cockpit-collector
 # 2. Keep the current file, then copy a snapshot over it. A leftover
 #    seo.db-journal belongs to the old file and must not be replayed onto the
 #    restored one.
-ls -la /media/library/backups/seo-cockpit/        # seo-<date>.db, 14 most recent
+ls -la ~/backups/seo-cockpit/                     # seo-<date>.db, 14 most recent
 cp seo-cockpit/data/seo.db seo-cockpit/data/seo.db.before-restore-$(date +%F-%H%M%S)
-cp /media/library/backups/seo-cockpit/seo-<date>.db seo-cockpit/data/seo.db
+cp ~/backups/seo-cockpit/seo-<date>.db seo-cockpit/data/seo.db
 rm -f seo-cockpit/data/seo.db-journal
 
 # 3. Start the collector again.
