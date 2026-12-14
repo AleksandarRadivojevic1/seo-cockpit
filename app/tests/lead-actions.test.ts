@@ -9,15 +9,20 @@ vi.mock("next/headers", () => ({ headers: async () => requestHeaders.current }))
 
 import {
   addLeadAction,
+  importLeadsAction,
   markContactedAction,
   removeDemoAction,
   updateLeadAction,
   uploadDemoAction,
   type LeadFormState,
+  type LeadImportState,
 } from "../app/leads/actions";
 import { loadLeads } from "../lib/leads";
 
 const INITIAL: LeadFormState = { errors: {}, ok: false };
+const IMPORT_INITIAL: LeadImportState = { ok: false, error: null, imported: 0, skipped: [] };
+const MAP = JSON.stringify({ business: 0, niche: 1, phone: 2, contactName: null, website: null, address: null });
+const CSV = "Name,Category,Phone\nSalon,Frizerski salon,064 111 2222\nCafe,Kafic,065 222 3333\nNo phone,Kafic,\n";
 const ENV = ["SEO_LEADS_PATH", "SEO_INTERNAL_HOSTS", "SEO_DASHBOARD_PASSWORD"] as const;
 const original = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lead-actions-"));
@@ -104,11 +109,56 @@ describe("lead actions", () => {
   });
 });
 
+describe("importLeadsAction", () => {
+  const run = (fields: Record<string, string>) =>
+    importLeadsAction(IMPORT_INITIAL, form({ csv: CSV, mapping: MAP, source: "Google Maps", ...fields }));
+
+  it("imports the valid rows in one write and reports the skipped ones", async () => {
+    const r = await run({});
+    expect(r).toMatchObject({ ok: true, imported: 2 });
+    expect(r.skipped).toEqual([{ row: 3, business: "No phone", reason: "No phone number" }]);
+    expect(leads().map((l) => [l.business, l.niche, l.source, l.status])).toEqual([
+      ["Salon", "Frizerski salon", "Google Maps", "new"],
+      ["Cafe", "Kafic", "Google Maps", "new"],
+    ]);
+  });
+
+  it("is idempotent: importing the same file again adds nothing", async () => {
+    await run({});
+    const again = await run({});
+    expect(again).toMatchObject({ ok: false, imported: 0, error: "Nothing to import: every row was skipped." });
+    expect(leads()).toHaveLength(2);
+  });
+
+  it("re-checks on the server: a tampered mapping or oversized file writes nothing", async () => {
+    expect((await run({ mapping: JSON.stringify({ business: 9 }) })).error).toMatch(/column choices/);
+    expect((await run({ mapping: "not json" })).error).toMatch(/column choices/);
+    expect((await run({ csv: "" })).error).toMatch(/Choose a CSV/);
+    expect((await run({ csv: "a".repeat(2 * 1024 * 1024 + 1) })).error).toMatch(/over 2 MB/);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("will not touch a leads.json it can't parse", async () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "{ nope");
+    expect((await run({})).error).toMatch(/can't be read/);
+    expect(fs.readFileSync(file, "utf-8")).toBe("{ nope");
+  });
+
+  it("refuses non-admin requests", async () => {
+    process.env.SEO_INTERNAL_HOSTS = "192.168.1.5:8091";
+    requestHeaders.current = new Headers({ host: "clients.deimos.agency" });
+    await expect(run({})).rejects.toThrow("Not authorized.");
+    expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
 describe("nothing sends anything", () => {
   it("the leads module has no network or messaging code", () => {
     const root = path.join(import.meta.dirname, "..");
     const files = [
-      "lib/leads.ts", "lib/leadMessage.ts", "lib/leadRows.ts", "lib/leadDemos.ts", "app/leads/actions.ts",
+      "lib/leads.ts", "lib/leadMessage.ts", "lib/leadRows.ts", "lib/leadDemos.ts", "lib/leadImport.ts", "lib/leadValidate.ts",
+      "app/leads/actions.ts", "components/LeadImportForm.tsx",
       "components/LeadAddForm.tsx", "components/LeadEditor.tsx", "components/LeadDemoPanel.tsx",
     ];
     for (const f of files) {

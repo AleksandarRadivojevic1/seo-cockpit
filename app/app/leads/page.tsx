@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import LeadAddForm from "../../components/LeadAddForm";
+import LeadImportForm from "../../components/LeadImportForm";
 import UserSitesFileNotice from "../../components/UserSitesFileNotice";
 import { buildLeadRows } from "../../lib/leadRows";
 import { LEAD_STATUSES, STATUS_LABEL, leadsFileError, loadLeads, type LeadStatus } from "../../lib/leads";
@@ -53,6 +54,9 @@ export default async function LeadsPage({
       <UserSitesFileNotice message={notice} />
 
       <LeadAddForm />
+      <LeadImportForm
+        existing={file.state === "ok" ? file.leads.map((l) => ({ phone: l.phone, business: l.business })) : []}
+      />
 
       <form className="flex flex-wrap items-center gap-2" method="get">
         <input name="q" defaultValue={q} placeholder="Search business, niche, phone…" aria-label="Search leads"

@@ -10,8 +10,17 @@ import {
   saveDemoFile,
 } from "../../lib/leadDemos";
 import {
+  MAX_IMPORT_BYTES,
+  checkMapping,
+  parseCsv,
+  planImport,
+  type SkippedRow,
+} from "../../lib/leadImport";
+import {
   LEAD_ID_PATTERN,
   createLead,
+  createLeads,
+  loadLeads,
   markContacted,
   updateLead,
   validateLeadInput,
@@ -22,6 +31,13 @@ import {
 export interface LeadFormState {
   errors: LeadErrors;
   ok: boolean;
+}
+
+export interface LeadImportState {
+  ok: boolean;
+  error: string | null;
+  imported: number;
+  skipped: SkippedRow[];
 }
 
 function leadsPath(): string {
@@ -125,4 +141,49 @@ export async function removeDemoAction(formData: FormData): Promise<void> {
   updateLead(path, id, (lead) => ({ ...lead, demoFile: null }));
   removeDemoFile(path, id);
   revalidatePath(`/leads/${id}`);
+}
+
+/**
+ * Imports a CSV lead list. The browser previews it, but this re-parses the same
+ * text and re-validates every row against the file as it is now, so a tampered
+ * or stale request can only ever add valid, non-duplicate leads. One atomic
+ * write; nothing is sent to anyone.
+ */
+export async function importLeadsAction(_prev: LeadImportState, formData: FormData): Promise<LeadImportState> {
+  await assertAdminRequest();
+  const fail = (error: string): LeadImportState => ({ ok: false, error, imported: 0, skipped: [] });
+
+  const text = field(formData, "csv");
+  if (!text.trim()) return fail("Choose a CSV file first.");
+  if (Buffer.byteLength(text, "utf-8") > MAX_IMPORT_BYTES) return fail("That file is over 2 MB.");
+
+  const csv = parseCsv(text);
+  let mapping;
+  try {
+    mapping = checkMapping(JSON.parse(field(formData, "mapping")), csv.headers.length);
+  } catch {
+    mapping = null;
+  }
+  if (!mapping) return fail("The column choices were not valid. Reload the file and try again.");
+
+  const source = field(formData, "source").trim();
+  const path = leadsPath();
+  const file = loadLeads(path);
+  if (file.state === "malformed") return fail("leads.json can't be read, so nothing was imported. Fix or restore it first.");
+
+  const plan = planImport(csv, mapping, file.state === "ok" ? file.leads : [], {
+    source,
+    allowNoPhone: field(formData, "allowNoPhone") === "on",
+  });
+  if (plan.error) return fail(plan.error);
+  if (plan.toImport.length === 0) {
+    return { ok: false, error: "Nothing to import: every row was skipped.", imported: 0, skipped: plan.skipped };
+  }
+  try {
+    createLeads(path, plan.toImport);
+  } catch (e) {
+    return fail((e as Error).message);
+  }
+  revalidatePath("/leads");
+  return { ok: true, error: null, imported: plan.toImport.length, skipped: plan.skipped };
 }
