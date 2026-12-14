@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import {
+  checkGa4Property,
   checkProperty,
   readAccessibleProperties,
 } from "../../lib/accessibleProperties";
@@ -82,6 +83,9 @@ export async function addSite(
       trendSeeds: splitList(formData.get("trendSeeds")),
       serpLocation: serpLocationRaw || null,
       language: String(formData.get("language") ?? ""),
+      ga4PropertyId: String(formData.get("ga4PropertyId") ?? ""),
+      analyticsHost: String(formData.get("analyticsHost") ?? ""),
+      shareAnalytics: formData.get("shareAnalytics") === "on",
     },
     existingSlugs,
     existingProperties,
@@ -118,6 +122,20 @@ export async function addSite(
         property:
           `The service account can't access this property. Grant it access ` +
           `in Search Console, then use Refresh below and try again (${when}).`,
+      },
+      ok: false,
+    };
+  }
+  if (site.ga4PropertyId && checkGa4Property(site.ga4PropertyId, accessible) === "not-found") {
+    const when = accessible?.fetchedAt
+      ? `list checked ${accessible.fetchedAt}`
+      : "list not yet fetched";
+    return {
+      errors: {
+        ga4PropertyId:
+          `The service account can't read GA4 property ${site.ga4PropertyId}. ` +
+          `Add it as a Viewer in GA4 Admin (Property access management), then ` +
+          `use Refresh below and try again (${when}).`,
       },
       ok: false,
     };

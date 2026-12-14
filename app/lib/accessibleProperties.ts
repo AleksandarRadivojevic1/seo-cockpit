@@ -13,6 +13,12 @@ export interface AccessibleProperties {
   /** When the collector last fetched the list; null if the file omits it. */
   fetchedAt: string | null;
   properties: string[];
+  /**
+   * GA4 property ids the account can read. null when the collector did not
+   * publish them (an older collector, or the GA4 listing failed): unknown,
+   * which is not the same as an empty list.
+   */
+  ga4Properties: string[] | null;
 }
 
 /**
@@ -40,7 +46,10 @@ export function readAccessibleProperties(
       (p): p is string => typeof p === "string",
     );
     const fetchedAt = typeof raw.fetched_at === "string" ? raw.fetched_at : null;
-    return { fetchedAt, properties };
+    const ga4Properties = Array.isArray(raw.ga4_properties)
+      ? (raw.ga4_properties as unknown[]).filter((p): p is string => typeof p === "string")
+      : null;
+    return { fetchedAt, properties, ga4Properties };
   } catch {
     return null;
   }
@@ -93,4 +102,16 @@ export function checkProperty(
     if (variant) return { state: "suggest", suggestion: variant };
   }
   return { state: "not-found" };
+}
+
+/**
+ * Check a GA4 property id against the published list. "unavailable" (the list
+ * or its GA4 part was never published) soft-allows, as for Search Console.
+ */
+export function checkGa4Property(
+  propertyId: string,
+  list: AccessibleProperties | null,
+): "ok" | "unavailable" | "not-found" {
+  if (list === null || list.ga4Properties === null) return "unavailable";
+  return list.ga4Properties.includes(propertyId.trim()) ? "ok" : "not-found";
 }

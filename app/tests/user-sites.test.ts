@@ -279,3 +279,58 @@ describe("GA4 fields on dashboard-added sites", () => {
     }
   });
 });
+
+describe("GA4 fields in the add-site form", () => {
+  const input = { property: "sc-domain:c.example", displayName: "C", brandToken: "c" };
+
+  it("accepts a numeric id, a host and the share switch", () => {
+    const { site, errors } = validateNewSite(
+      { ...input, ga4PropertyId: " 553749505 ", analyticsHost: "WWW.C.Example", shareAnalytics: true },
+      [],
+      [],
+    );
+    expect(errors).toEqual({});
+    expect(site?.ga4PropertyId).toBe("553749505");
+    expect(site?.analyticsHost).toBe("www.c.example");
+    expect(site?.shareAnalytics).toBe(true);
+  });
+
+  it("rejects a G- measurement id and a URL as the host", () => {
+    const { errors } = validateNewSite(
+      { ...input, ga4PropertyId: "G-XT1Y45HFS3", analyticsHost: "https://c.example/" },
+      [],
+      [],
+    );
+    expect(errors.ga4PropertyId).toMatch(/numeric/);
+    expect(errors.analyticsHost).toMatch(/bare host/);
+  });
+
+  it("ignores the share switch without a GA4 id, and leaves both keys off disk", () => {
+    const dir = tmp();
+    try {
+      const site = validateNewSite({ ...input, shareAnalytics: true }, [], []).site!;
+      expect(site.shareAnalytics).toBeUndefined();
+      const file = path.join(dir, "user-sites.json");
+      writeUserSitesAtomic(file, [site]);
+      const onDisk = JSON.parse(fs.readFileSync(file, "utf-8"))[0];
+      expect(onDisk).not.toHaveProperty("share_analytics");
+      expect(onDisk).not.toHaveProperty("ga4_property_id");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("round-trips share_analytics only as a literal true", () => {
+    const dir = tmp();
+    try {
+      const file = path.join(dir, "user-sites.json");
+      const base = { property: "sc-domain:a.com", slug: "a", display_name: "A", brand_token: "a", ga4_property_id: "1" };
+      fs.writeFileSync(file, JSON.stringify([{ ...base, share_analytics: true }, { ...base, slug: "b", property: "sc-domain:b.com", share_analytics: "yes" }]));
+      const [a, b] = readUserSites(file);
+      expect(a.shareAnalytics).toBe(true);
+      expect(b.shareAnalytics).toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

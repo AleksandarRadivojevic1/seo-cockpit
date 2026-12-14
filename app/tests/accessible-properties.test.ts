@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   readAccessibleProperties,
+  checkGa4Property,
   checkProperty,
   type AccessibleProperties,
 } from "../lib/accessibleProperties";
@@ -30,6 +31,8 @@ describe("readAccessibleProperties", () => {
     expect(readAccessibleProperties(file)).toEqual({
       fetchedAt: "2026-09-15T12:00:00+00:00",
       properties: ["sc-domain:alexrad.dev", "https://skedio.rs/"],
+      // An older collector publishes no GA4 list: unknown, not empty.
+      ga4Properties: null,
     });
   });
 
@@ -55,7 +58,7 @@ describe("readAccessibleProperties", () => {
     fs.writeFileSync(empty, JSON.stringify({ fetched_at: "t", properties: [] }));
     // A present-but-empty list is a real answer (the account can see nothing),
     // NOT the same as the file being absent -- the standing null-vs-zero rule.
-    expect(readAccessibleProperties(empty)).toEqual({ fetchedAt: "t", properties: [] });
+    expect(readAccessibleProperties(empty)).toEqual({ fetchedAt: "t", properties: [], ga4Properties: null });
   });
 });
 
@@ -63,6 +66,7 @@ describe("checkProperty", () => {
   const list: AccessibleProperties = {
     fetchedAt: "2026-09-15T12:00:00+00:00",
     properties: ["sc-domain:deimos.agency", "https://skedio.rs/"],
+    ga4Properties: null,
   };
 
   it("accepts a property that is in the list exactly", () => {
@@ -90,7 +94,31 @@ describe("checkProperty", () => {
   });
 
   it("rejects (not suggests) when nothing shares the domain, even with an empty list", () => {
-    const empty: AccessibleProperties = { fetchedAt: "t", properties: [] };
+    const empty: AccessibleProperties = { fetchedAt: "t", properties: [], ga4Properties: null };
     expect(checkProperty("sc-domain:deimos.agency", empty)).toEqual({ state: "not-found" });
+  });
+});
+
+describe("checkGa4Property", () => {
+  const base = { fetchedAt: "t", properties: [] };
+
+  it("accepts a readable GA4 property and rejects one the account cannot read", () => {
+    const list = { ...base, ga4Properties: ["553749505"] };
+    expect(checkGa4Property("553749505", list)).toBe("ok");
+    expect(checkGa4Property("111", list)).toBe("not-found");
+  });
+
+  it("soft-allows when the GA4 list was not published, but not when it is empty", () => {
+    expect(checkGa4Property("553749505", { ...base, ga4Properties: null })).toBe("unavailable");
+    expect(checkGa4Property("553749505", null)).toBe("unavailable");
+    expect(checkGa4Property("553749505", { ...base, ga4Properties: [] })).toBe("not-found");
+  });
+
+  it("reads the published GA4 ids from the file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ga4-access-"));
+    const file = path.join(dir, "a.json");
+    fs.writeFileSync(file, JSON.stringify({ fetched_at: "t", properties: [], ga4_properties: ["553749505"] }));
+    expect(readAccessibleProperties(file)?.ga4Properties).toEqual(["553749505"]);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
