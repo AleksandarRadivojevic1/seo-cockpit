@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import AnalyticsSection from "./AnalyticsSection";
+import ClaritySection from "./ClaritySection";
 import BrandBandChart from "./BrandBandChart";
 import BrandRing from "./BrandRing";
 import CountryMap from "./CountryMap";
@@ -221,6 +222,7 @@ export default function SiteDashboard({
       </div>
 
       {audience === "admin" && <AnalyticsSection config={config} asOf={asOf} />}
+      {audience === "admin" && <ClaritySection config={config} asOf={asOf} />}
       {clientAnalytics && <ClientAnalytics data={clientAnalytics} />}
 
       <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">

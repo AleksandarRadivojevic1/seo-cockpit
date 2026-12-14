@@ -654,3 +654,170 @@ export function ga4KeyEventsInRange(
     )
     .all(site, start, end);
 }
+
+// --- Microsoft Clarity --------------------------------------------------
+//
+// Every Clarity pull covers the 24 hours before its window_end (a UTC ISO
+// timestamp), not a calendar day. A clarity_pull row means Clarity was asked
+// and answered, so a quiet day is a row of zeros; no row means no pull.
+
+export interface ClarityPullRow {
+  windowEnd: string;
+  sessions: number;
+  botSessions: number;
+  distinctUsers: number;
+  pagesPerSession: number | null;
+  avgScrollDepth: number | null;
+  avgActiveSeconds: number | null;
+  avgTotalSeconds: number | null;
+}
+
+export interface ClarityFrictionRow {
+  path: string;
+  metric: string;
+  sessions: number | null;
+  sessionsPct: number | null;
+  events: number | null;
+}
+
+export interface ClarityPageRow {
+  path: string;
+  sessions: number | null;
+  avgScrollDepth: number | null;
+  avgActiveSeconds: number | null;
+}
+
+export interface ClarityDistRow {
+  value: string;
+  sessions: number;
+}
+
+export interface ClarityCallRow {
+  calledAt: string;
+  request: string;
+  httpStatus: number | null;
+  error: string | null;
+}
+
+/** Whether the collector holds a Clarity token for this site (a flag only). */
+export function clarityEnabled(property: string, db: Database.Database = getDb()): boolean {
+  if (!hasTable(db, "sites") || !hasSitesColumn(db, "clarity_enabled")) return false;
+  const row = db
+    .prepare<[string], { enabled: number }>(
+      "SELECT clarity_enabled AS enabled FROM sites WHERE property = ?"
+    )
+    .get(property);
+  return row?.enabled === 1;
+}
+
+/** Totals pulls whose window ended at or after `since` (ISO), oldest first. */
+export function clarityPullsSince(
+  site: string,
+  since: string,
+  db: Database.Database = getDb()
+): ClarityPullRow[] {
+  if (!hasTable(db, "clarity_pull")) return [];
+  return db
+    .prepare<[string, string], ClarityPullRow>(
+      `SELECT window_end AS windowEnd, sessions, bot_sessions AS botSessions,
+              distinct_users AS distinctUsers, pages_per_session AS pagesPerSession,
+              avg_scroll_depth AS avgScrollDepth, avg_active_seconds AS avgActiveSeconds,
+              avg_total_seconds AS avgTotalSeconds
+       FROM clarity_pull
+       WHERE site = ? AND window_end >= ?
+       ORDER BY window_end`
+    )
+    .all(site, since);
+}
+
+/** Friction rows of one pull; path '' is the whole site. */
+export function clarityFriction(
+  site: string,
+  windowEnd: string,
+  db: Database.Database = getDb()
+): ClarityFrictionRow[] {
+  if (!hasTable(db, "clarity_friction")) return [];
+  return db
+    .prepare<[string, string], ClarityFrictionRow>(
+      `SELECT path, metric, sessions, sessions_pct AS sessionsPct, events
+       FROM clarity_friction
+       WHERE site = ? AND window_end = ?`
+    )
+    .all(site, windowEnd);
+}
+
+/**
+ * The window_end of the newest successful call of one request type, or null.
+ * From the call ledger, not the data tables: a URL pull of a day without
+ * visits writes no page rows, and must still read as "pulled, nothing there".
+ */
+export function latestClarityPull(
+  site: string,
+  request: "totals" | "url",
+  db: Database.Database = getDb()
+): string | null {
+  if (!hasTable(db, "clarity_calls")) return null;
+  const row = db
+    .prepare<[string, string], { latest: string | null }>(
+      `SELECT MAX(called_at) AS latest FROM clarity_calls
+       WHERE site = ? AND request = ? AND error IS NULL`
+    )
+    .get(site, request);
+  return row?.latest ?? null;
+}
+
+/** Pages of one URL pull, most sessions first. */
+export function clarityPages(
+  site: string,
+  windowEnd: string,
+  limit: number,
+  db: Database.Database = getDb()
+): ClarityPageRow[] {
+  if (!hasTable(db, "clarity_page")) return [];
+  return db
+    .prepare<[string, string, number], ClarityPageRow>(
+      `SELECT path, sessions, avg_scroll_depth AS avgScrollDepth,
+              avg_active_seconds AS avgActiveSeconds
+       FROM clarity_page
+       WHERE site = ? AND window_end = ?
+       ORDER BY sessions DESC, path
+       LIMIT ?`
+    )
+    .all(site, windowEnd, limit);
+}
+
+/** One site-wide distribution (device, referrer, ...) of one pull. */
+export function clarityDist(
+  site: string,
+  windowEnd: string,
+  dimension: string,
+  limit: number,
+  db: Database.Database = getDb()
+): ClarityDistRow[] {
+  if (!hasTable(db, "clarity_dist")) return [];
+  return db
+    .prepare<[string, string, string, number], ClarityDistRow>(
+      `SELECT value, sessions FROM clarity_dist
+       WHERE site = ? AND window_end = ? AND dimension = ?
+       ORDER BY sessions DESC, value
+       LIMIT ?`
+    )
+    .all(site, windowEnd, dimension, limit);
+}
+
+/** The newest Clarity call of any kind, to show a failure on the admin page. */
+export function lastClarityCall(
+  site: string,
+  db: Database.Database = getDb()
+): ClarityCallRow | null {
+  if (!hasTable(db, "clarity_calls")) return null;
+  return (
+    db
+      .prepare<[string], ClarityCallRow>(
+        `SELECT called_at AS calledAt, request, http_status AS httpStatus, error
+         FROM clarity_calls WHERE site = ?
+         ORDER BY called_at DESC, id DESC LIMIT 1`
+      )
+      .get(site) ?? null
+  );
+}
