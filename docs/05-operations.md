@@ -48,6 +48,23 @@ cd ~/server && docker compose up -d --build seo-cockpit-collector seo-cockpit-da
    events, register `lead_source` as an event-scoped custom dimension, and turn
    on the internal-traffic filter.
 
+**Page experience (Clarity)**, optional, once per site:
+
+1. A Clarity project admin opens Settings → Data Export → Generate new API
+   token, and passes it to you privately.
+2. Add it to `secrets/clarity-tokens.json` on the Pi, keyed by the site's slug,
+   without echoing it (it stays out of shell history and the screen):
+
+   ```bash
+   cd ~/server/seo-cockpit/secrets && read -rsp 'Clarity token: ' T; echo; export T
+   python3 -c 'import json,os,sys; p="clarity-tokens.json"; d=json.load(open(p)) if os.path.exists(p) else {}; d[sys.argv[1]]=os.environ["T"]; os.umask(0o077); json.dump(d,open(p,"w"),indent=2)' SLUG
+   unset T; chmod 600 clarity-tokens.json
+   ```
+
+   Replace `SLUG` with the site's slug, e.g. `deimos-agency`.
+3. The next collection run pulls it, and the admin site page gets a Page
+   experience (Clarity) section. Client share links never show it.
+
 **In config** (for seeds, SERP location and anything version-controlled): add
 an entry to `collector/sites.yaml` (see [The collector](03-collector.md#configuration-collectorsitesyaml)),
 pull on the server, recreate the collector.
@@ -83,6 +100,7 @@ incremental window covers 5 days; run `run --backfill` if the gap is longer).
 | Collection failed for *site* | GSC refused or errored. Usually the service account lost access, or the property form is wrong (`sc-domain:` vs `https://…/`) |
 | Search data but no CWV for *site* | CrUX and PSI both failed; check `GOOGLE_API_KEY` and quota |
 | GA4 failed for *site* | Usually a 403: the service account is not a Viewer on the GA4 property, or the Data API is not enabled in its GCP project. Search data is unaffected |
+| Clarity failed for *site* | `HTTP 401`/`403`: the token was revoked or belongs to another project; make a new one. `HTTP 429`: the day's 10 calls are gone (something else is using the token). `call cap reached`: six calls failed within 24 hours; read the errors before them. Search data is unaffected |
 | Weekly digest (Monday 07:00 UTC) | Normal. If it stops arriving, the collector isn't running |
 
 ## Troubleshooting

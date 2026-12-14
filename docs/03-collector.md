@@ -56,6 +56,20 @@ the others), with a `collection_runs` row:
    collector writes those days as explicit zeros, so a missing row always
    means "not collected". Landing pages are stored as paths, never with a
    query string.
+5. **Clarity** (only for a site whose slug has a token in
+   `secrets/clarity-tokens.json`): two Data Export calls a day, each covering
+   the 24 hours before the call. `totals` gives sessions, users, scroll depth,
+   engagement time, friction (share of sessions with rage clicks, dead clicks,
+   quick backs, excessive scrolling, error clicks, script errors) and
+   site-wide lists by browser, device, OS, country, page title, referrer and
+   page. `url` gives the same per page. Clarity allows 10 calls per project per
+   day and can never be asked about an older window, so every call is logged
+   in `clarity_calls` and every body kept verbatim in `clarity_raw`. A request
+   pulled successfully in the last 20 hours is not repeated, and a site makes
+   at most 6 calls in any 24 hours, failures included, so "Run now" cannot use
+   up the quota. A failed call writes no data; a quiet day is a row of zeros.
+   Pages are stored as paths and referrers as hosts. Runs in its own
+   try/except, like GA4.
 
 Re-fetching the trailing window every day absorbs Search Console's late
 revisions. Every write is an upsert keyed on (site, date, …), so re-runs never
