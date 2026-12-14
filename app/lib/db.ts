@@ -506,3 +506,133 @@ export function queryPageSnapshot(
     )
     .all(site);
 }
+
+// --- GA4 ---------------------------------------------------------------------
+
+/** One `ga4_daily` row. A row exists only for a day a successful fetch covered. */
+export interface Ga4DailyRow {
+  date: string;
+  sessions: number;
+  newUsers: number;
+  engagedSessions: number;
+  pageViews: number;
+  keyEvents: number;
+  engagementSeconds: number;
+}
+
+/** One value of a breakdown, summed over a window. */
+export interface Ga4BreakdownRow {
+  value: string;
+  sessions: number;
+  engagedSessions: number;
+  keyEvents: number;
+}
+
+/** One event name, summed over a window. */
+export interface Ga4EventRow {
+  eventName: string;
+  eventCount: number;
+  keyEvents: number;
+}
+
+function hasTable(db: Database.Database, table: string): boolean {
+  return (
+    db
+      .prepare<[string], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
+      )
+      .get(table) !== undefined
+  );
+}
+
+/**
+ * Whether the collector has a GA4 property configured for this site. A flag
+ * written by the collector; the dashboard never sees the property id itself.
+ * False on a database the collector has not migrated yet.
+ */
+export function ga4Enabled(property: string, db: Database.Database = getDb()): boolean {
+  if (!hasTable(db, "sites") || !hasSitesColumn(db, "ga4_enabled")) return false;
+  const row = db
+    .prepare<[string], { enabled: number }>(
+      "SELECT ga4_enabled AS enabled FROM sites WHERE property = ?"
+    )
+    .get(property);
+  return row?.enabled === 1;
+}
+
+export function ga4DailyInRange(
+  site: string,
+  start: string,
+  end: string,
+  db: Database.Database = getDb()
+): Ga4DailyRow[] {
+  if (!hasTable(db, "ga4_daily")) return [];
+  return db
+    .prepare<[string, string, string], Ga4DailyRow>(
+      `SELECT date, sessions, new_users AS newUsers, engaged_sessions AS engagedSessions,
+              page_views AS pageViews, key_events AS keyEvents,
+              engagement_seconds AS engagementSeconds
+       FROM ga4_daily
+       WHERE site = ? AND date BETWEEN ? AND ?
+       ORDER BY date`
+    )
+    .all(site, start, end);
+}
+
+/** The newest GA4 date stored for a site, or null when nothing was collected. */
+export function latestGa4Date(site: string, db: Database.Database = getDb()): string | null {
+  if (!hasTable(db, "ga4_daily")) return null;
+  const row = db
+    .prepare<[string], { latest: string | null }>(
+      "SELECT MAX(date) AS latest FROM ga4_daily WHERE site = ?"
+    )
+    .get(site);
+  return row?.latest ?? null;
+}
+
+/** One breakdown dimension summed over a window, most sessions first. */
+export function ga4BreakdownInRange(
+  site: string,
+  dimension: string,
+  start: string,
+  end: string,
+  limit: number,
+  db: Database.Database = getDb()
+): Ga4BreakdownRow[] {
+  if (!hasTable(db, "ga4_breakdown_daily")) return [];
+  return db
+    .prepare<[string, string, string, string, number], Ga4BreakdownRow>(
+      `SELECT value, SUM(sessions) AS sessions, SUM(engaged_sessions) AS engagedSessions,
+              SUM(key_events) AS keyEvents
+       FROM ga4_breakdown_daily
+       WHERE site = ? AND dimension = ? AND date BETWEEN ? AND ?
+       GROUP BY value
+       ORDER BY sessions DESC, keyEvents DESC, value
+       LIMIT ?`
+    )
+    .all(site, dimension, start, end, limit);
+}
+
+/**
+ * Key events by name over a window (lead_source folded away), most first.
+ * Only events GA4 counted as key events at least once in the window.
+ */
+export function ga4KeyEventsInRange(
+  site: string,
+  start: string,
+  end: string,
+  db: Database.Database = getDb()
+): Ga4EventRow[] {
+  if (!hasTable(db, "ga4_event_daily")) return [];
+  return db
+    .prepare<[string, string, string], Ga4EventRow>(
+      `SELECT event_name AS eventName, SUM(event_count) AS eventCount,
+              SUM(key_events) AS keyEvents
+       FROM ga4_event_daily
+       WHERE site = ? AND date BETWEEN ? AND ?
+       GROUP BY event_name
+       HAVING SUM(key_events) > 0
+       ORDER BY keyEvents DESC, eventName`
+    )
+    .all(site, start, end);
+}

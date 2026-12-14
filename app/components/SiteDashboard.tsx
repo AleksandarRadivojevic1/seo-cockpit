@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import AnalyticsSection from "./AnalyticsSection";
 import BrandBandChart from "./BrandBandChart";
 import BrandRing from "./BrandRing";
 import CountryMap from "./CountryMap";
@@ -114,14 +115,22 @@ export function buildTrendSeries(rows: TotalsRow[], start: string, end: string):
  * A server component that reads the DB directly; the routes that render it
  * call `connection()` first, because the collector writes seo.db from another
  * container and nothing here can be cached at build time.
+ *
+ * `audience` is required, not defaulted, so no caller can forget it: anything
+ * admin-only (the GA4 visitors section, whose campaign and source names can
+ * name outreach lists or other clients) renders only for "admin".
  */
+export type DashboardAudience = "admin" | "client";
+
 export default function SiteDashboard({
   config,
+  audience,
   top,
   headerLinks,
   afterHeader,
 }: {
   config: SiteConfig;
+  audience: DashboardAudience;
   top?: ReactNode;
   headerLinks?: ReactNode;
   afterHeader?: ReactNode;
@@ -204,6 +213,8 @@ export default function SiteDashboard({
           <EmptyState title="Not collected yet" />
         )}
       </div>
+
+      {audience === "admin" && <AnalyticsSection config={config} asOf={asOf} />}
 
       <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
         <div className="flex items-baseline justify-between gap-2">

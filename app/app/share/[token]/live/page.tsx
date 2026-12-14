@@ -26,5 +26,11 @@ export default async function SharedLivePage({ params }: Props) {
   const share = resolveShare(token);
   if (!share) notFound();
 
-  return <SiteDashboard config={share.config} top={<ShareTabs token={token} current="live" />} />;
+  return (
+    <SiteDashboard
+      config={share.config}
+      audience="client"
+      top={<ShareTabs token={token} current="live" />}
+    />
+  );
 }
