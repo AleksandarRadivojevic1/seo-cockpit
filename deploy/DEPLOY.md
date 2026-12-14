@@ -11,38 +11,40 @@ Target: Raspberry Pi 5 (arm64) at `192.168.1.156`, folded into the existing
 
 ## 1. Storage: nothing to move
 
-Measured against the real device (Pi 5 4 GB, 2026-07-26), so this is not an
-estimate.
+Re-measured against the real device (Pi 5 4 GB) on 2026-12-14, so this is not
+an estimate.
 
-| | size | free |
-| --- | --- | --- |
-| SD card `/` (`mmcblk0p2`) | 57 G | **41 G** |
-| NVMe `/media/library` | 458 G | 299 G |
-| Docker root dir | `/var/lib/docker` (on the SD) | — |
+Since 2026-10-21 the NVMe holds everything that grows. `/etc/fstab` bind-mounts
+`/media/library/.appdata/docker`, `.../containerd` and `.../server` onto
+`/var/lib/docker`, `/var/lib/containerd` and `~/server`. The SD card keeps the
+OS and the database snapshots (section 1b), so a snapshot never shares a drive
+with the database it copies.
+
+| | size | free | holds |
+| --- | --- | --- | --- |
+| SD card `/` (`mmcblk0p2`) | 57 G | 36 G | OS, `~/backups` (database snapshots) |
+| NVMe `/media/library` (`nvme0n1p1`) | 458 G | 121 G | media, Docker and containerd data, `~/server` (checkout, `seo.db`, config, secrets) |
 
 What seo-cockpit costs:
 
 | item | size |
 | --- | --- |
-| dashboard image | ~1.37 GB (carries chromium, see below) |
-| collector image | ~270 MB |
-| Docker build cache after building both | ~1.9 GB (reclaimable) |
-| `seo.db` today | 140 KB |
+| dashboard image | ~1.42 GB (carries chromium, see below) |
+| collector image | ~426 MB |
+| Docker build cache after rebuilding both | ~4 GB reclaimable |
+| `seo.db` | 1.8 MB (four sites, July to December 2026) |
 
-**Leave Docker's `data-root` where it is.** ~2.5 GB against 41 GB free is
-noise, and relocating it to the media NVMe would mix a service store into the
-media volume for no benefit.
+**Docker's data-root needs no change.** It already lives on the NVMe through
+the bind mount above, so images and build cache cost the SD card nothing.
 
-**The database needs no special placement either.** All three sites together
-produce **~15.5 rows/day at ~321 bytes/row including index and page overhead —
-about 5 KB/day, or 2 MB/year.** `seo.db` is 140 KB after 80 days. At twenty
-sites it would still be low tens of MB per year. SD write wear at 5 KB/day is
-not a consideration; it lives in the repo checkout on `/` and that is fine.
+**The database needs no special placement either.** It grows by a few MB a
+year at today's site count and lives in `~/server` on the NVMe, so neither
+space nor write wear is a consideration.
 
 The only housekeeping worth doing is reclaiming the build cache afterwards:
 
 ```bash
-docker builder prune -f          # frees ~1.7 GB of the ~1.9 GB
+docker builder prune -f          # ~4 GB reclaimable after a rebuild
 ```
 
 ### Memory during the build
@@ -89,13 +91,17 @@ render its empty state.
 
 The collector snapshots it after every run, keeping the **14 most recent** days:
 
-- **Target: `/media/library/backups/seo-cockpit`** on the NVMe drive, mounted
-  into the collector at `/backups`. A different physical device from the SD
-  card by design — a copy beside the original survives a bad `rm`, but not a
-  dead card, and card failure is the likelier way to lose a Pi's storage.
+- **Target: `/home/acko/backups/seo-cockpit`** on the SD card, mounted into
+  the collector at `/backups`. Since 2026-10-21 `~/server` (and with it
+  `data/seo.db`) is a bind mount of `/media/library/.appdata/server` on the
+  NVMe drive, so the snapshots sit on the *other* physical device by design: a
+  copy beside the original survives a bad `rm`, but not a dead drive. If
+  either path moves, keep them on different devices; `findmnt -T <path>` shows
+  which device a path is on.
 - **`SEO_BACKUP_DIR` unset disables backups.** There is no fallback path on
-  purpose: the only default available would be the SD card, and a backup that
-  dies with its original is worse than none because it looks like protection.
+  purpose: any default would sit beside the database on the same device, and a
+  backup that dies with its original is worse than none because it looks like
+  protection.
 - Snapshots use SQLite's **online backup API**, not `cp`. Copying a live
   database can capture a page mid-write and produce a file that opens fine and
   is subtly corrupt. This also needs no `sqlite3` binary — the Pi has none.
@@ -106,7 +112,9 @@ Verify after a deploy:
 
 ```bash
 docker exec seo-cockpit-collector printenv SEO_BACKUP_DIR   # must print /backups
-ls -la /media/library/backups/seo-cockpit                   # seo-<date>.db
+ls -la ~/backups/seo-cockpit                               # seo-<date>.db, newest from today
+findmnt -T ~/backups/seo-cockpit -o SOURCE                  # /dev/mmcblk0p2 (SD card)
+findmnt -T ~/server/seo-cockpit/data -o SOURCE              # /dev/nvme0n1p1[...] (NVMe)
 ```
 
 ### Restoring a snapshot
@@ -125,9 +133,9 @@ docker compose stop seo-cockpit-collector
 # 2. Keep the current file, then copy a snapshot over it. A leftover
 #    seo.db-journal belongs to the old file and must not be replayed onto the
 #    restored one.
-ls -la /media/library/backups/seo-cockpit/        # seo-<date>.db, 14 most recent
+ls -la ~/backups/seo-cockpit/                     # seo-<date>.db, 14 most recent
 cp seo-cockpit/data/seo.db seo-cockpit/data/seo.db.before-restore-$(date +%F-%H%M%S)
-cp /media/library/backups/seo-cockpit/seo-<date>.db seo-cockpit/data/seo.db
+cp ~/backups/seo-cockpit/seo-<date>.db seo-cockpit/data/seo.db
 rm -f seo-cockpit/data/seo.db-journal
 
 # 3. Start the collector again.
