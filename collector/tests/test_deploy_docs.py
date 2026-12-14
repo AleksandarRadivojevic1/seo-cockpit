@@ -47,7 +47,7 @@ def test_restore_runbook_steps_run_in_order():
     section = _restore_section()
     steps = [
         "docker compose stop seo-cockpit-collector",
-        "cp /media/library/backups/seo-cockpit/seo-",
+        "cp ~/backups/seo-cockpit/seo-",
         "docker compose start seo-cockpit-collector",
         "docker compose restart seo-cockpit-dashboard",
     ]
