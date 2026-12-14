@@ -6,7 +6,7 @@
 
 | Part | Shows |
 |---|---|
-| **Header** | When data was last collected, **Run collection now** (asks the collector for a run within ~15 s), **Add site**, **Share links** |
+| **Header** | When data was last collected, **Run collection now** (asks the collector for a run within ~15 s), **Add site**, **Share links**, **Leads** (see [Outreach leads](07-outreach.md)) |
 | **KPI row** | Clicks, impressions and average position over the last 28 days for the whole portfolio, the change in clicks against the 28 days before, and how many sites are reporting data |
 | **Portfolio clicks / 28d** | Daily clicks across all sites |
 | **Top opportunities** | The best non-brand queries across every site, ranked by opportunity score (see [How it works](02-how-it-works.md#opportunity-score)) |

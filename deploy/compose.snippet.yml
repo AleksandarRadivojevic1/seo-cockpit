@@ -162,6 +162,13 @@ services:
       # collector reads (SEO_USER_SITES_PATH above), inside the :rw config mount
       # below. This is the ONE thing the dashboard writes; the DB stays :ro.
       SEO_USER_SITES_PATH: ${SEO_USER_SITES_PATH:-/config/user-sites.json}
+      # Outreach leads (the /leads page). One JSON file in the :rw config mount;
+      # uploaded demo files go in a lead-demos/ folder beside it. Dashboard-only:
+      # the collector never reads it, and nothing in it sends any message.
+      SEO_LEADS_PATH: ${SEO_LEADS_PATH:-/config/leads.json}
+      # Who the Serbian message draft says is writing, e.g. "Aleksandar iz Deimos
+      # agencije". OPTIONAL: blank leaves the introduction line out.
+      SEO_OUTREACH_SENDER: ${SEO_OUTREACH_SENDER:-}
       # The "Run collection now" button writes this file (in the :rw config
       # mount) to ask the collector to run immediately. Same path the collector
       # reads (SEO_RUN_TRIGGER_PATH above).
