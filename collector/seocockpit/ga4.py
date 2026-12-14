@@ -313,3 +313,32 @@ def ga4_window(
     start = max(start, floor)
     start = min(start, end)
     return start.isoformat(), end.isoformat()
+
+
+def build_admin_service(service_account_path: str):
+    """Build an authenticated GA4 Admin API client (read-only scope)."""
+    creds = Credentials.from_service_account_file(service_account_path, scopes=SCOPES)
+    return build("analyticsadmin", "v1beta", credentials=creds, cache_discovery=False)
+
+
+def list_properties(admin_service) -> list[str]:
+    """Every GA4 property id the service account can read, as digit strings.
+
+    Uses ``accountSummaries.list``, which returns exactly the properties the
+    account was granted access to, across all GA4 accounts, paging until done.
+    """
+    ids: list[str] = []
+    page_token = None
+    while True:
+        kwargs = {"pageSize": 200}
+        if page_token:
+            kwargs["pageToken"] = page_token
+        response = _execute_with_retry(admin_service.accountSummaries().list(**kwargs))
+        for account in response.get("accountSummaries", []):
+            for prop in account.get("propertySummaries", []):
+                name = prop.get("property", "")
+                if name.startswith("properties/"):
+                    ids.append(name[len("properties/") :])
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            return ids

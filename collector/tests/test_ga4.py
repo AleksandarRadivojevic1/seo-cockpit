@@ -285,3 +285,37 @@ def test_sites_table_gains_ga4_enabled_on_an_old_database(tmp_path):
 
     conn = db.init_db(path)
     assert conn.execute("SELECT ga4_enabled FROM sites").fetchone() == (0,)
+
+
+class _FakeAdmin:
+    def __init__(self, pages):
+        self.pages = pages
+        self.tokens = []
+
+    def accountSummaries(self):
+        return self
+
+    def list(self, pageSize, pageToken=None):
+        self.tokens.append(pageToken)
+        return _Request(self.pages[pageToken])
+
+
+def test_list_properties_reads_every_account_and_page():
+    admin = _FakeAdmin(
+        {
+            None: {
+                "accountSummaries": [
+                    {"propertySummaries": [{"property": "properties/402864736"}]}
+                ],
+                "nextPageToken": "p2",
+            },
+            "p2": {
+                "accountSummaries": [
+                    {"propertySummaries": [{"property": "properties/553749505"}]},
+                    {"account": "accounts/1"},
+                ]
+            },
+        }
+    )
+    assert ga4.list_properties(admin) == ["402864736", "553749505"]
+    assert admin.tokens == [None, "p2"]

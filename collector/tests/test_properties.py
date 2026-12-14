@@ -102,3 +102,39 @@ def test_refresh_never_raises_on_fetch_failure(tmp_path):
     # collection run down with it.
     assert result is None
     assert not path.exists()
+
+
+def test_refresh_publishes_ga4_property_ids_beside_the_gsc_list(tmp_path):
+    path = tmp_path / "accessible-properties.json"
+    properties.refresh_accessible_properties(
+        _config(tmp_path),
+        str(path),
+        service_factory=lambda _p: object(),
+        list_properties_fn=lambda _s: ["sc-domain:deimos.agency"],
+        ga4_service_factory=lambda _p: object(),
+        list_ga4_properties_fn=lambda _s: ["553749505", "402864736", "553749505"],
+        now=_fixed_clock,
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["ga4_properties"] == ["402864736", "553749505"]
+
+
+def test_a_ga4_listing_failure_still_publishes_the_gsc_list_without_the_key(tmp_path):
+    path = tmp_path / "accessible-properties.json"
+
+    def _boom(_s):
+        raise RuntimeError("Admin API not enabled")
+
+    written = properties.refresh_accessible_properties(
+        _config(tmp_path),
+        str(path),
+        service_factory=lambda _p: object(),
+        list_properties_fn=lambda _s: ["sc-domain:deimos.agency"],
+        ga4_service_factory=lambda _p: object(),
+        list_ga4_properties_fn=_boom,
+        now=_fixed_clock,
+    )
+    assert written == ["sc-domain:deimos.agency"]
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    # Absent, not empty: "unknown" must not read as "can see nothing".
+    assert "ga4_properties" not in payload
