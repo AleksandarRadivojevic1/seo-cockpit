@@ -2,10 +2,12 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
+import httplib2
 import pytest
+from google.auth.exceptions import TransportError
 from googleapiclient.errors import HttpError
 
-from seocockpit.gsc import SearchAnalytics, fetch_search_analytics
+from seocockpit.gsc import SearchAnalytics, _execute_with_retry, fetch_search_analytics
 
 FIXTURES_DIR = Path(__file__).resolve().parent
 PROPERTY = "sc-domain:example.com"
@@ -444,3 +446,61 @@ def test_list_properties_drops_unverified_properties():
 
 def test_list_properties_handles_an_empty_account():
     assert _gsc.list_properties(_sites_list_service({})) == []
+
+
+# ---------------------------------------------------------------------------
+# What counts as "try again": anything where Google never answered, or
+# answered that the fault was its own.
+# ---------------------------------------------------------------------------
+
+
+def _http_error(status):
+    return HttpError(resp=MagicMock(status=status), content=b"{}")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _http_error(500),
+        _http_error(502),
+        _http_error(504),
+        # google-auth wraps a DNS failure hit while refreshing the token...
+        TransportError("Unable to find the server at oauth2.googleapis.com"),
+        # ...and httplib2 raises its own for the API host.
+        httplib2.ServerNotFoundError("Unable to find the server"),
+        ConnectionResetError("connection reset by peer"),
+        TimeoutError("timed out"),
+    ],
+    ids=lambda e: f"{type(e).__name__}{getattr(getattr(e, 'resp', None), 'status', '')}",
+)
+def test_a_transient_failure_is_retried(failure):
+    request = MagicMock()
+    request.execute.side_effect = [failure, {"rows": []}]
+
+    with patch("seocockpit.gsc.time.sleep") as sleep:
+        assert _execute_with_retry(request) == {"rows": []}
+
+    assert request.execute.call_count == 2
+    sleep.assert_called_once()
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_a_refusal_is_not_retried(status):
+    request = MagicMock()
+    request.execute.side_effect = _http_error(status)
+
+    with patch("seocockpit.gsc.time.sleep") as sleep, pytest.raises(HttpError):
+        _execute_with_retry(request)
+
+    assert request.execute.call_count == 1
+    sleep.assert_not_called()
+
+
+def test_a_connection_that_stays_down_gives_up_and_raises():
+    request = MagicMock()
+    request.execute.side_effect = TransportError("Unable to find the server")
+
+    with patch("seocockpit.gsc.time.sleep"), pytest.raises(TransportError):
+        _execute_with_retry(request)
+
+    assert request.execute.call_count == 5

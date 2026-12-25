@@ -1,5 +1,7 @@
 import json
+import logging
 
+import pytest
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from seocockpit.schedule import (
@@ -137,6 +139,28 @@ def test_build_scheduler_registers_the_weekly_digest_on_monday_after_collection(
     assert str(fields["day_of_week"]) == "mon"
     assert fields["hour"].expressions[0].first == 7
     assert str(job.trigger.timezone) == "UTC"
+
+
+@pytest.mark.parametrize("job_id", ["daily_incremental_collection", "weekly_digest"])
+def test_a_job_that_starts_late_still_runs(job_id):
+    """APScheduler drops a job that starts more than one second late unless
+    told otherwise, and the next slot is a day (or a week) away.
+    """
+    scheduler = build_scheduler(_DummyConfig(), collect_fn=lambda cfg, mode: [])
+    assert _job_by_id(scheduler, job_id).misfire_grace_time == 3600
+
+
+def test_the_log_keeps_collection_lines_and_drops_the_scheduler_heartbeat(caplog):
+    """Two watchers tick every 15s, and APScheduler logs each tick twice at
+    INFO: about 23,000 lines a day around the handful that matter.
+    """
+    caplog.set_level(logging.INFO)  # pytest owns the root logger, not basicConfig
+    main(["run"], config=_DummyConfig(), collect_fn=lambda cfg, mode: [])
+
+    executor_log = logging.getLogger("apscheduler.executors.default")
+    assert not executor_log.isEnabledFor(logging.INFO)
+    assert executor_log.isEnabledFor(logging.WARNING)  # "run time was missed"
+    assert logging.getLogger("seocockpit.schedule").isEnabledFor(logging.INFO)
 
 
 def test_only_the_expected_jobs_are_registered():

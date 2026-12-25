@@ -29,24 +29,34 @@ logger = logging.getLogger(__name__)
 # GSC's Search Analytics data isn't final for the most recent ~2-3 days, so
 # every window ends this many days before "today".
 LAG_DAYS = 3
-# Incremental runs re-fetch a trailing window this wide (days), both to
-# pick up the newly-finalized tail and to smooth over any missed runs.
+# Incremental runs re-fetch a trailing window this wide (days) to pick up the
+# newly-finalized tail. After an outage they reach further back, to the last
+# stored day (see _date_range).
 INCREMENTAL_WINDOW_DAYS = 5
 # Backfill runs fetch this many days of history in one go.
 BACKFILL_DAYS = 90
 
 
-def _date_range(mode: str, today: datetime.date) -> tuple[str, str]:
+def _date_range(
+    mode: str, today: datetime.date, latest: str | None = None
+) -> tuple[str, str]:
     """Compute the ``(start, end)`` ISO date strings for a collection run.
 
     ``end`` is ``today`` offset back by ``LAG_DAYS`` (GSC finalization lag).
-    ``start`` is ``end`` offset back by ``INCREMENTAL_WINDOW_DAYS`` for
-    ``mode="incremental"``, or ``BACKFILL_DAYS`` for ``mode="backfill"``.
-    Pure function of ``today`` -- no I/O, so it's directly unit-testable.
+    ``start`` is ``end`` offset back by ``BACKFILL_DAYS`` for
+    ``mode="backfill"``, or by ``INCREMENTAL_WINDOW_DAYS`` for
+    ``mode="incremental"``. When ``latest``, the newest date already stored,
+    is older than that, an incremental run starts there instead (never past
+    the backfill depth), so an outage of any length refills on the next run.
+    Pure function -- no I/O, so it's directly unit-testable.
     """
     end = today - datetime.timedelta(days=LAG_DAYS)
-    window = BACKFILL_DAYS if mode == "backfill" else INCREMENTAL_WINDOW_DAYS
-    start = end - datetime.timedelta(days=window)
+    floor = end - datetime.timedelta(days=BACKFILL_DAYS)
+    if mode == "backfill":
+        return floor.isoformat(), end.isoformat()
+    start = end - datetime.timedelta(days=INCREMENTAL_WINDOW_DAYS)
+    if latest is not None:
+        start = max(floor, min(start, datetime.date.fromisoformat(latest)))
     return start.isoformat(), end.isoformat()
 
 
@@ -148,12 +158,13 @@ def collect_once(
     Note on partial writes: the four GSC upserts self-commit
     individually (see ``db``). If a *later* write raises after an earlier
     one has committed (e.g. ``upsert_page_daily`` fails after
-    ``upsert_totals`` succeeded), that site is marked ``"failed"`` with
+    ``upsert_query_daily`` succeeded), that site is marked ``"failed"`` with
     ``rows=0`` while the already-committed rows remain. This is benign and
     self-healing: the writes are idempotent upserts keyed by
-    ``(site, date, ...)``, so the next successful run overwrites the
-    partial data in place. No cross-table transaction is used here because
-    ``db``'s functions each own their own commit.
+    ``(site, date, ...)``, and ``totals_daily`` is written last, so the next
+    run covers the same dates and overwrites the partial data in place. No
+    cross-table transaction is used here because ``db``'s functions each own
+    their own commit.
 
     Dependency injection (all optional, defaulting to the real
     implementations) keeps tests off the network and real credentials:
@@ -161,8 +172,8 @@ def collect_once(
     Args:
         config: Loaded ``Config`` (sites, db path, service account path).
         mode: ``"incremental"`` (trailing ``INCREMENTAL_WINDOW_DAYS``-day
-            window) or ``"backfill"`` (trailing ``BACKFILL_DAYS``-day
-            window).
+            window, or from the last stored day after an outage) or
+            ``"backfill"`` (trailing ``BACKFILL_DAYS``-day window).
         conn: An open ``sqlite3.Connection``. Defaults to
             ``db.init_db(config.db_path)``.
         service: An authenticated GSC API client. Defaults to
@@ -192,8 +203,9 @@ def collect_once(
         A list of one dict per site, in config order:
         ``{"site": property, "status": "success"|"failed", "rows": int,
         "error": str | None, "cwv_error": str | None, "ga4_error": str | None,
-        "ga4_rows": int, "clarity_error": str | None, "clarity_rows": int}``. ``status`` and ``rows`` describe the Search Console
-        collection (``rows`` also counts GA4 rows on success). A site with
+        "ga4_rows": int, "clarity_error": str | None, "clarity_rows": int}``.
+        ``status`` and ``rows`` describe the Search Console collection
+        (``rows`` also counts GA4 rows on success). A site with
         ``status="success"`` and a non-null ``cwv_error`` collected its search
         data but not its CWV snapshot; ``ga4_error`` likewise.
 
@@ -322,15 +334,17 @@ def collect_once(
             # "a brand-new site gets its history on its first scheduled run" an
             # automatic, self-healing property, independent of how it was added
             # (sites.yaml or the dashboard's user-sites.json).
-            effective_mode = (
-                "backfill" if db.latest_date(conn, site.property) is None else mode
+            latest = db.latest_date(conn, site.property)
+            start, end = _date_range(
+                "backfill" if latest is None else mode, today, latest
             )
-            start, end = _date_range(effective_mode, today)
             sa = fetch_analytics(service, site.property, start, end)
-            db.upsert_totals(conn, sa.totals)
             db.upsert_query_daily(conn, sa.by_query)
             db.upsert_page_daily(conn, sa.by_page)
             db.upsert_country_daily(conn, sa.by_country)
+            # Last, because latest_date() reads this table: its newest row is
+            # where the next run resumes, so it must mean "all of it is in".
+            db.upsert_totals(conn, sa.totals)
 
             rows_written = (
                 len(sa.totals)

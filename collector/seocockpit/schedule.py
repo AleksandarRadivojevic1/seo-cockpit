@@ -50,6 +50,12 @@ DEFAULT_MINUTE = 0
 # a missed run from a clock offset.
 SCHEDULE_TIMEZONE = datetime.timezone.utc
 
+# How late a scheduled job may start and still run. APScheduler's default is
+# one second, after which it drops the run until the next slot -- a day away
+# for collection, a week for the digest -- so a Pi that is briefly busy or
+# paused at 03:00 would silently skip a day.
+MISFIRE_GRACE_SECONDS = 3600
+
 # Weekly digest slot: Monday 07:00 UTC, four hours after the daily collection
 # so the week's last run is already in the database when the digest reads it.
 DIGEST_DAY_OF_WEEK = "mon"
@@ -308,6 +314,7 @@ def build_scheduler(
         CronTrigger(hour=hour, minute=minute, timezone=SCHEDULE_TIMEZONE),
         id="daily_incremental_collection",
         name="daily incremental collection",
+        misfire_grace_time=MISFIRE_GRACE_SECONDS,
     )
 
     scheduler.add_job(
@@ -320,6 +327,7 @@ def build_scheduler(
         ),
         id="weekly_digest",
         name="weekly ntfy digest",
+        misfire_grace_time=MISFIRE_GRACE_SECONDS,
     )
 
     scheduler.add_job(
@@ -754,6 +762,10 @@ def main(
     ``load_config()``.
     """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # APScheduler logs every job start and finish at INFO, and two watchers
+    # tick every 15 seconds: about 23,000 lines a day that bury the
+    # collector's own. Its warnings (a missed or failed job) still show.
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
     parser = _build_arg_parser()
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])

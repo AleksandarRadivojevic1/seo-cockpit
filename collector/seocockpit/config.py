@@ -39,15 +39,6 @@ class Site:
     slug: str
     display_name: str
     brand_token: str
-    # Head terms to feed Google Trends, per site and OPTIONAL by design.
-    #
-    # Trends has a volume floor: measured against the real account,
-    # `naočare` and `sočiva` return data while `naočare za vid` and
-    # `kontaktna sočiva` return nothing at all. Terms broad enough to clear
-    # the floor can also be too broad to be yours -- `zakazivanje` returns
-    # government appointment booking, not booking software -- so these are
-    # chosen by hand rather than derived, and a site with no good head term
-    # simply leaves them empty.
     # Hand-written seeds for free autocomplete discovery. OPTIONAL, and when
     # present they REPLACE the slugs derived from page_daily rather than
     # adding to them.
@@ -61,6 +52,15 @@ class Site:
     # /cene/ and /povrat/ produced 548 keywords about fuel prices and a
     # Serbian film before this existed.
     discover_seeds: tuple[str, ...] = ()
+    # Head terms to feed Google Trends, per site and OPTIONAL by design.
+    #
+    # Trends has a volume floor: measured against the real account,
+    # `naočare` and `sočiva` return data while `naočare za vid` and
+    # `kontaktna sočiva` return nothing at all. Terms broad enough to clear
+    # the floor can also be too broad to be yours -- `zakazivanje` returns
+    # government appointment booking, not booking software -- so these are
+    # chosen by hand rather than derived, and a site with no good head term
+    # simply leaves them empty.
     trend_seeds: tuple[str, ...] = ()
     # City to request SERPs from, e.g. "Leskovac, Serbia". OPTIONAL.
     #
@@ -151,6 +151,28 @@ def _ga4_fields(raw: Mapping, where: str, *, strict: bool) -> dict:
     return {"ga4_property_id": property_id, "analytics_host": host}
 
 
+def _build_site(raw: Mapping, where: str, *, strict: bool) -> Site:
+    """Build a ``Site`` from an entry that has every required key.
+
+    The one place a site's fields are read, for both config files. ``strict``
+    is for ``sites.yaml``, where a bad GA4 id raises instead of being dropped.
+    """
+    return Site(
+        property=raw["property"],
+        slug=raw["slug"],
+        display_name=raw["display_name"],
+        brand_token=raw["brand_token"],
+        discover_seeds=tuple(raw.get("discover_seeds") or ()),
+        trend_seeds=tuple(raw.get("trend_seeds") or ()),
+        serp_location=raw.get("serp_location") or None,
+        language=_report_language(raw, where),
+        **_ga4_fields(raw, where, strict=strict),
+        # Only a literal true switches it on; "yes" or 1 by mistake must not
+        # expose a client's numbers.
+        share_analytics=raw.get("share_analytics") is True,
+    )
+
+
 def _site_from_dict(raw: Mapping, source: str) -> Site | None:
     """Build a ``Site`` from a raw mapping, or ``None`` (logged) if invalid.
 
@@ -164,18 +186,7 @@ def _site_from_dict(raw: Mapping, source: str) -> Site | None:
                 "skipping %s entry missing required key '%s': %r", source, key, raw
             )
             return None
-    return Site(
-        property=raw["property"],
-        slug=raw["slug"],
-        display_name=raw["display_name"],
-        brand_token=raw["brand_token"],
-        discover_seeds=tuple(raw.get("discover_seeds") or ()),
-        trend_seeds=tuple(raw.get("trend_seeds") or ()),
-        serp_location=raw.get("serp_location") or None,
-        language=_report_language(raw, source),
-        **_ga4_fields(raw, source, strict=False),
-        share_analytics=raw.get("share_analytics") is True,
-    )
+    return _build_site(raw, source, strict=False)
 
 
 def _load_user_sites(path: str | Path | None) -> list[Site]:
@@ -254,22 +265,7 @@ def load_config(
                 f"of config file: {config_path}"
             )
         seen_slugs.add(slug)
-        sites.append(
-            Site(
-                property=raw_site["property"],
-                slug=slug,
-                display_name=raw_site["display_name"],
-                brand_token=raw_site["brand_token"],
-                discover_seeds=tuple(raw_site.get("discover_seeds") or ()),
-                trend_seeds=tuple(raw_site.get("trend_seeds") or ()),
-                serp_location=raw_site.get("serp_location") or None,
-                language=_report_language(raw_site, f"sites[{index}] of {config_path}"),
-                **_ga4_fields(raw_site, f"sites[{index}] of {config_path}", strict=True),
-                # Only a literal true switches it on; "yes" or 1 by mistake
-                # must not expose a client's numbers.
-                share_analytics=raw_site.get("share_analytics") is True,
-            )
-        )
+        sites.append(_build_site(raw_site, f"sites[{index}] of {config_path}", strict=True))
 
     # Append dashboard-added sites after the YAML seeds. On a slug collision
     # the YAML seed wins and the user entry is dropped (the dashboard already

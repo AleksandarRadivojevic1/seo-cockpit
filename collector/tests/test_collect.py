@@ -169,13 +169,16 @@ def test_mid_write_failure_isolates_and_leaves_partial_rows(tmp_path, conn):
     and self-healing, since the next successful run overwrites by key. Other
     sites are still collected. This pins the partial-write path the single
     fetch-level failure test doesn't exercise.
+
+    ``totals_daily`` is written last because the next run resumes from its
+    newest date: had it been written, that run would start after the hole.
     """
     config = _config(tmp_path)
 
     def fetch_analytics(service, property, start, end):
         if property == SITE_A:
-            # Valid totals/query, but a by_page row missing the NOT NULL
-            # ``page`` key -> upsert_page_daily raises AFTER totals & query
+            # A valid by_query, but a by_page row missing the NOT NULL
+            # ``page`` key -> upsert_page_daily raises AFTER the query rows
             # have already self-committed.
             sa = _sa(property, "2026-07-15")
             broken_page = dict(sa.by_page[0])
@@ -210,13 +213,14 @@ def test_mid_write_failure_isolates_and_leaves_partial_rows(tmp_path, conn):
     ).fetchone()
     assert failed_run == ("failed", 0)
 
-    # Partial rows from the earlier upserts DID commit and remain in place.
-    assert conn.execute(
-        "SELECT COUNT(*) FROM totals_daily WHERE site=?", (SITE_A,)
-    ).fetchone()[0] == 1
+    # Partial rows from the earlier upsert DID commit and remain in place.
     assert conn.execute(
         "SELECT COUNT(*) FROM query_daily WHERE site=?", (SITE_A,)
     ).fetchone()[0] == 1
+    # No totals row, so the site still counts as not collected for that day.
+    assert conn.execute(
+        "SELECT COUNT(*) FROM totals_daily WHERE site=?", (SITE_A,)
+    ).fetchone()[0] == 0
     # The write that raised left no page rows.
     assert conn.execute(
         "SELECT COUNT(*) FROM page_daily WHERE site=?", (SITE_A,)
@@ -300,6 +304,25 @@ def test_date_range_backfill():
     assert start == expected_start.isoformat()
     assert end == "2026-07-21"
     assert start == "2026-04-22"
+
+
+def test_date_range_incremental_resumes_from_the_last_stored_day_after_an_outage():
+    """A run after a long outage must cover the whole hole. The fixed five-day
+    window left Sep 20-28 2026 empty until someone ran a backfill by hand.
+    """
+    today = datetime.date(2026, 7, 24)
+    assert _date_range("incremental", today, "2026-07-02") == ("2026-07-02", "2026-07-21")
+
+
+@pytest.mark.parametrize("latest", ["2026-07-16", "2026-07-20", "2026-07-21"])
+def test_date_range_incremental_keeps_the_usual_overlap_when_up_to_date(latest):
+    today = datetime.date(2026, 7, 24)
+    assert _date_range("incremental", today, latest) == ("2026-07-16", "2026-07-21")
+
+
+def test_date_range_incremental_never_reaches_past_the_backfill_depth():
+    today = datetime.date(2026, 7, 24)
+    assert _date_range("incremental", today, "2025-01-01") == _date_range("backfill", today)
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +586,7 @@ def test_new_site_backfills_while_existing_site_is_incremental(tmp_path, conn):
     # SITE_A already has history; SITE_B is brand new (no totals rows).
     upsert_totals(
         conn,
-        [{"site": SITE_A, "date": "2026-09-01", "clicks": 1,
+        [{"site": SITE_A, "date": "2026-09-10", "clicks": 1,
           "impressions": 1, "ctr": 1.0, "position": 1.0}],
     )
     config = _config(tmp_path)  # sites = [SITE_A, SITE_B]
@@ -595,6 +618,31 @@ def test_new_site_backfills_while_existing_site_is_incremental(tmp_path, conn):
                 - datetime.date.fromisoformat(new_start)).days
     assert old_span == INCREMENTAL_WINDOW_DAYS
     assert new_span == BACKFILL_DAYS
+
+
+def test_an_outage_longer_than_the_window_is_refilled_by_the_next_run(tmp_path, conn):
+    upsert_totals(
+        conn,
+        [{"site": SITE_A, "date": "2026-08-20", "clicks": 1,
+          "impressions": 1, "ctr": 1.0, "position": 1.0}],
+    )
+    calls: dict[str, tuple[str, str]] = {}
+
+    def fetch_analytics(service, property, start, end):
+        calls[property] = (start, end)
+        return _sa(property, end)
+
+    collect_once(
+        _config(tmp_path),
+        mode="incremental",
+        conn=conn,
+        service=object(),
+        fetch_analytics=fetch_analytics,
+        fetch_cwv_fn=lambda url: None,
+        today=datetime.date(2026, 9, 14),
+    )
+
+    assert calls[SITE_A] == ("2026-08-20", "2026-09-11")
 
 
 # ---------------------------------------------------------------------------

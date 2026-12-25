@@ -16,10 +16,8 @@ rules:
   never reads as "looked and found nothing". A successful pull with no
   sessions writes an explicit zero row.
 
-Response shape (verified against a live call on 2026-12-14 for the totals
-request; per-URL rows follow the same fields plus a ``Url`` key, as read by
-several public clients, and are matched case-insensitively until a real one
-is seen):
+Response shape (verified against live calls; per-URL rows have the same fields
+plus a ``Url`` key, and keys are matched case-insensitively):
 
     [{"metricName": "Traffic", "information": [{"totalSessionCount": 0, ...}]},
      {"metricName": "Device", "information": [{"name": "PC", "sessionsCount": "3"}]},

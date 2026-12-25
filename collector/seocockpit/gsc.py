@@ -12,17 +12,30 @@ CLI.
 
 from __future__ import annotations
 
+import http.client
 import time
 from dataclasses import dataclass
 from typing import Any
 
+import httplib2
+from google.auth.exceptions import TransportError
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 _SCOPES = ["https://www.googleapis.com/auth/webmasters"]
 _ROW_LIMIT = 25000
-_RETRYABLE_STATUSES = {429, 503}
+# Google asking for a retry, or reporting a fault of its own. 500 is included
+# because Search Console does return a one-off "backendError".
+_RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+# Failures where no answer arrived: DNS, refused or dropped connections,
+# timeouts. google-auth wraps the ones hit while refreshing the token.
+_TRANSPORT_ERRORS = (
+    TransportError,
+    httplib2.HttpLib2Error,
+    http.client.HTTPException,
+    OSError,
+)
 _MAX_ATTEMPTS = 5
 _BASE_BACKOFF_SECONDS = 1.0
 
@@ -60,7 +73,7 @@ def build_service(service_account_path: str):
     creds = Credentials.from_service_account_file(
         service_account_path, scopes=_SCOPES
     )
-    return build("searchconsole", "v1", credentials=creds)
+    return build("searchconsole", "v1", credentials=creds, cache_discovery=False)
 
 
 def list_properties(service) -> list[str]:
@@ -74,7 +87,7 @@ def list_properties(service) -> list[str]:
     ``seocockpit.properties``).
 
     ``service`` is injected (as built by ``build_service``) so tests can pass a
-    mock. Retries on 429/503 via ``_execute_with_retry``.
+    mock. Transient failures are retried (see ``_execute_with_retry``).
     """
     response = _execute_with_retry(service.sites().list())
     entries = response.get("siteEntry", [])
@@ -86,11 +99,13 @@ def list_properties(service) -> list[str]:
 
 
 def _execute_with_retry(request) -> dict:
-    """Execute a Search Console API request, retrying on 429/503.
+    """Execute a Google API request, retrying transient failures.
 
     Uses exponential backoff (via ``time.sleep``, patchable in tests) up to
-    ``_MAX_ATTEMPTS`` attempts. Re-raises the ``HttpError`` if the status
-    isn't retryable or attempts are exhausted.
+    ``_MAX_ATTEMPTS`` attempts, about 15 seconds in all: enough for a blip.
+    A longer outage fails the run, and the next one resumes from the last
+    stored day. Re-raises when attempts are exhausted, or at once for an
+    ``HttpError`` that a retry cannot fix (a 403, say).
     """
     attempt = 0
     while True:
@@ -101,7 +116,10 @@ def _execute_with_retry(request) -> dict:
             status = getattr(exc.resp, "status", None)
             if status not in _RETRYABLE_STATUSES or attempt >= _MAX_ATTEMPTS:
                 raise
-            time.sleep(_BASE_BACKOFF_SECONDS * (2 ** (attempt - 1)))
+        except _TRANSPORT_ERRORS:
+            if attempt >= _MAX_ATTEMPTS:
+                raise
+        time.sleep(_BASE_BACKOFF_SECONDS * (2 ** (attempt - 1)))
 
 
 def _query_all_rows(service, property: str, body: dict) -> list[dict]:
