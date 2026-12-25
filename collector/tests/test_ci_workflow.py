@@ -1,9 +1,9 @@
 """Guards on .github/workflows/ci.yml.
 
 The suites used to run only when someone remembered to. The workflow runs
-them on every push; these tests keep a check from being dropped quietly and
-keep CI on the same Python and Node the images ship, so a version-specific
-break can't pass CI and then fail in the container.
+them on every pull request and on main; these tests keep a check from being
+dropped quietly and keep CI on the same Python and Node the images ship, so a
+version-specific break can't pass CI and then fail in the container.
 """
 
 import re
@@ -34,10 +34,13 @@ def _base_image_version(dockerfile: str, image: str) -> str:
     return match.group(1)
 
 
-def test_runs_on_every_push():
+def test_runs_once_per_pull_request_commit_and_on_main():
     # PyYAML reads the bare `on` key as True.
     triggers = _workflow().get("on", _workflow().get(True))
-    assert "push" in triggers
+    assert "pull_request" in triggers
+    # An unfiltered push would run everything a second time for each commit
+    # on a pull request's branch.
+    assert triggers["push"] == {"branches": ["main"]}
 
 
 def test_collector_job_runs_pytest_on_the_image_python():
