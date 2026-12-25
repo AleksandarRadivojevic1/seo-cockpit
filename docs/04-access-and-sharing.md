@@ -36,7 +36,7 @@ Rules worth knowing:
 
 ## Share links
 
-On a site page, **Share with client** → label → **Create link**:
+On a site page, **Share link** → label → **Create link**:
 
 ![Creating a link](images/share-create.png)
 
@@ -49,13 +49,12 @@ On a site page, **Share with client** → label → **Create link**:
 
 What the client sees: the report (in the site's language, with an SR / EN
 switch and PDF download) and a **Live data** tab, a read-only version of the
-site page:
+site page with the same sections:
 
 <img src="images/share-live.png" width="500" alt="The client's live data view">
 
-**Visitor analytics on the Live data tab** appear only for a site with
-`share_analytics: true` (off by default) and a GA4 property. The client gets a
-"Website visitors" section: sessions, new users, enquiries and engagement for
+**A Visitors section** appears there only for a site with `share_analytics: true`
+(off by default) and a GA4 property. The client gets "Website visitors": sessions, new users, enquiries and engagement for
 the week, a 90-day sessions chart, how visitors found the site (GA4 channel),
 first pages visited, and key events in plain words. They never see campaign
 names, source / medium, `lead_source` values, GA4 ids, collection errors or

@@ -1,48 +1,78 @@
 # 1 · A tour of the dashboard
 
-## Portfolio overview (`/`)
+## Home (`/`)
 
-![Overview](images/overview.png)
+![The home page](images/overview.png)
 
 | Part | Shows |
 |---|---|
-| **Header** | When data was last collected, **Run collection now** (asks the collector for a run within ~15 s), **Add site**, **Share links**, **Leads** (see [Outreach leads](07-outreach.md)) |
-| **KPI row** | Clicks, impressions and average position over the last 28 days for the whole portfolio, the change in clicks against the 28 days before, and how many sites are reporting data |
-| **Portfolio clicks / 28d** | Daily clicks across all sites |
-| **Top opportunities** | The best non-brand queries across every site, ranked by opportunity score (see [How it works](02-how-it-works.md#opportunity-score)) |
-| **Collector** | Health of the last run: running, late or failed, per site |
+| **Status** | The newest day of search data, and when the collector last ran. When something is wrong, a card names the site and the error. **Run collection now** asks for a run within ~15 s |
+| **Numbers** | Clicks, impressions and average position over the last 28 days for the whole portfolio, the change in clicks against the 28 days before (counting only sites with data for both), and how many sites are reporting data |
+| **Clicks, last 28 days** | Daily clicks across all sites |
 | **Sites** | Every site with its 28-day clicks, "no impressions" or "not collected". Click one to open it |
+| **Top opportunities** | The best non-brand queries across every site, ranked by [opportunity score](02-how-it-works.md#opportunity-score). Click the site to open its Opportunities |
+
+Top right: **Leads** (see [Outreach leads](07-outreach.md)), **Share links** and
+**Add site**.
 
 ## Site page (`/site/<slug>`)
 
-![The top of a site page](images/site-top.png)
+One section at a time. Each has its own address (`?view=search`), so it can be
+bookmarked. The header has **Findings**, **Client report** and **Share link** (see
+[Share links](04-access-and-sharing.md#share-links)).
 
-The whole page, top to bottom:
+### Overview
 
-<img src="images/site-full.png" width="550" alt="Full site page">
+![A site's overview](images/site-overview.png)
 
 | Panel | What it means |
 |---|---|
-| **Share with client** | Create a read-only link for the client (see [Share links](04-access-and-sharing.md#share-links)) |
-| **Trend chart** | Daily clicks and impressions (right axis) for the last 28 days |
-| **Non-brand queries** | Queries that found the site without its name, with impressions, position, CTR and an **opportunity** bar: how much upside is left in getting it onto page 1. Page-1 queries are listed too, with an empty bar |
-| **Rising / Climbing / Emerging / Declining** | Movement between the last 28 days and the 28 before. Exact rules in [How it works](02-how-it-works.md#signals) |
-| **Top pages** | Pages by clicks |
-| **Impressions by query type** | Brand, non-brand, and anonymized (impressions Google counted but won't attribute to a query) |
-| **Query type over time** | The same split per day; non-brand growth is the truer measure of SEO progress |
-| **Core Web Vitals** | LCP, INP, CLS at the 75th percentile from real Chrome users (CrUX), or PSI lab values when CrUX has none, colored good / needs work / poor |
-| **Lighthouse categories** | Performance, accessibility, best practices, SEO from one PageSpeed Insights run (lab data, varies between runs) |
-| **Demand you're missing** | Searches people make that the site doesn't appear for at all, from Google autocomplete (free) and Google Trends via SerpApi (metered), tagged buying / local / question / general |
+| **Numbers** | Clicks, impressions, average position and non-brand impressions, last 28 days, with the change against the 28 before |
+| **Last 28 days** | Daily clicks, and impressions on the right axis |
+| **Rising / Climbing / Emerging / Declining** | What moved between the two windows, five at a time. A list with nothing in it is only named at the bottom. Exact rules in [How it works](02-how-it-works.md#signals) |
+
+### Search
+
+![Where a site's impressions come from](images/site-search.png)
+
+| Panel | What it means |
+|---|---|
+| **Top pages** | Pages by impressions |
+| **Impressions by query type** | Brand, non-brand, and anonymized (impressions Google counted but won't attribute to a query), in total and per day. Non-brand growth is the truer measure of SEO progress |
+| **Impressions by country** | Map and list |
+
+### Opportunities
+
+![A site's opportunities](images/site-opportunities.png)
+
+| Panel | What it means |
+|---|---|
+| **Non-brand queries** | Queries that found the site without its name. The **opportunity** bar is how much upside is left in getting one onto page 1. Page-1 queries are listed too, with an empty bar |
+| **Demand you're missing** | Searches people make that the site doesn't appear for at all, by intent: buying, local, questions, general. From Google autocomplete (free) and Google Trends via SerpApi (metered) |
 | **Who ranks for what you're missing** | Live Google results for a few of those gaps (SerpApi): who holds them, whether there's a map pack and ads, and "Not in top 10" with the depth actually checked |
-| **Cannibalization** | Queries where two or more of the site's pages compete, and which page should win |
-| **Impressions by country** | Map and table |
+| **Cannibalization** | Non-brand queries where two or more of the site's pages compete, and which page should win |
 
-The badge next to the title says how current the data is, from the newest
-collected day: **Fresh** (up to 4 days behind, normal given GSC's lag),
-**Stale** (5–9 days), **Broken** (10+ days: collection has stopped) or
-**No data** (never collected). A site with no data shows empty states, never zeros:
+### Visitors
 
-<img src="images/site-empty.png" width="650" alt="A site with no data yet">
+Only for a site with GA4 or Clarity set up. **GA4:** sessions, new users, key events
+and engagement for the week, sessions per day, where visits come from, landing pages.
+**Clarity:** the last 24 hours of page experience: scroll depth, active time, and
+friction such as rage clicks. Clients see a plainer version, and only when you
+[allow it](04-access-and-sharing.md#share-links).
+
+### Speed
+
+**Core Web Vitals** are LCP, INP and CLS at the 75th percentile from real Chrome users
+(CrUX), or lab values from PageSpeed Insights when CrUX has none. **Lighthouse** is the
+performance, accessibility, best practices and SEO scores from one PageSpeed Insights
+run, which vary a little between runs.
+
+### How current the data is
+
+The date beside the site's address is the newest collected day. Up to 4 days behind is
+normal, given Search Console's lag. After that a badge appears: **Stale** (5–9 days),
+**Broken** (10 or more: collection has stopped) or **No data** (never collected). A
+site with no data says so and never shows zeros.
 
 ## Findings (`/site/<slug>/proposal`)
 

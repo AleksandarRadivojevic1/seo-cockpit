@@ -9,6 +9,8 @@ collector/
     collect.py      one collection pass over every site
     gsc.py          Search Console fetch + normalize
     cwv.py          CrUX + PageSpeed Insights fetch + normalize
+    ga4.py          GA4 Data API fetch + normalize
+    clarity.py      Microsoft Clarity export: quota guard, fetch, parse
     demand.py       autocomplete and Trends (SerpApi) discovery
     serp.py         live SERP checks (SerpApi)
     db.py           schema, migrations, upserts (the only writer of seo.db)
@@ -23,7 +25,7 @@ app/                Next.js 16 dashboard
                     /share/[token] (+ live, report/pdf), /api/agent/digest
   lib/              db access (better-sqlite3, read-only), analysis/ (windows, signals, score, brand,
                     cannibalization, demand, serp, geography), report/, access + auth, share links
-  components/       panels and charts (visx)
+  components/       panels; site/ has the site page's sections, charts/ the vendored Bklit charts (visx)
   proxy.ts          access control for every request
   scripts/          seed-demo-db.ts, gen-iso-3166.ts
   tests/            vitest
@@ -46,11 +48,9 @@ SEO_DB_PATH=/tmp/demo.db npm run dev
 Open **`http://localhost:3000`**, not `127.0.0.1`: Next 16's dev server refuses
 client scripts from an origin it doesn't recognize, and every chart stays blank.
 
-The demo DB has four sites covering the edge cases: rich data (Demo Optika),
-thin data (Demo SaaS), all-zero rows (Demo Zero) and no rows (Demo Blank). It
-has no pages, countries, CWV, demand or SERP rows. Add some by hand if you're
-working on those panels, or run the collector's `init_db()` on it first so the
-newer tables exist.
+The demo DB has four sites covering the edge cases: rich data (Demo Optika, which
+fills every panel except Clarity), thin data (Demo SaaS), all-zero rows (Demo Zero)
+and no rows (Demo Blank). Its tables come from the collector's own schema.
 
 To exercise add-site, share links or "Run collection now", point the file
 variables at a scratch folder so nothing touches real config:
@@ -65,13 +65,13 @@ SEO_DB_PATH=/tmp/demo.db npm run dev
 ## Tests
 
 ```bash
-cd app && npx vitest run              # 512 tests, about 2 s
-cd collector && pip install -r requirements-dev.txt && pytest   # 244 tests, under a second
+cd app && npx vitest run
+cd collector && pip install -r requirements-dev.txt && pytest
 ```
 
-CI (`.github/workflows/`) runs both on every push: the collector on Python 3.14
-(`pytest`), the dashboard on Node 24 (`vitest`, `next typegen`, `tsc --noEmit`,
-`eslint`), matching the Docker images.
+CI (`.github/workflows/`) runs both on every pull request and on `main`: the
+collector on Python 3.14 (`pytest`), the dashboard on Node 24 (`vitest`, `next
+typegen`, `tsc --noEmit`, `eslint`), matching the Docker images.
 
 The collector tests use recorded API responses (`tests/fixture_*.json`), so
 they never call Google or SerpApi. There are also tests that check the compose
@@ -83,7 +83,8 @@ consistent.
 - **The collector is the only writer of `seo.db`;** the dashboard and the agents
   only read.
 - **NULL means "not measured".** Never render or store a missing measurement
-  as 0. Empty states say "not collected yet", never "0".
+  as 0. Empty states say "not collected yet", never "0". The chart library prints
+  0 for a missing day, so every `ChartTooltip` gets its rows from `tooltipRows()`.
 - **Metered calls are explicit.** Nothing that spends SerpApi credits runs on a
   timer, and every metered command has `--dry-run`.
 - **A failed check writes nothing,** so "we couldn't look" can't be confused with

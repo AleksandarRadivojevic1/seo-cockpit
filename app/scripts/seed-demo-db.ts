@@ -1,5 +1,5 @@
 /**
- * Seeds a demo SQLite database matching the collector's schema.
+ * Seeds a demo SQLite database on the collector's own schema.
  *
  * Why this exists: the real seo.db is too thin to judge a layout against.
  * Across all three real sites only six queries clear the noise floor, and
@@ -12,6 +12,8 @@
  * Dev-only. Never imported by the app, and the DB it writes is gitignored.
  */
 
+import fs from "node:fs";
+
 import BetterSqlite3 from "better-sqlite3";
 
 // Mirrors lib/analysis/windows.ts. Duplicated rather than imported because
@@ -21,30 +23,16 @@ import BetterSqlite3 from "better-sqlite3";
 const WINDOW_DAYS = 28;
 const LAG_DAYS = 3;
 
-const SCHEMA = `
-CREATE TABLE totals_daily (
-  site TEXT NOT NULL, date TEXT NOT NULL, clicks INTEGER, impressions INTEGER,
-  ctr REAL, position REAL, PRIMARY KEY (site, date));
-CREATE TABLE query_daily (
-  site TEXT NOT NULL, date TEXT NOT NULL, query TEXT NOT NULL, clicks INTEGER,
-  impressions INTEGER, ctr REAL, position REAL, PRIMARY KEY (site, date, query));
-CREATE TABLE page_daily (
-  site TEXT NOT NULL, date TEXT NOT NULL, page TEXT NOT NULL, clicks INTEGER,
-  impressions INTEGER, ctr REAL, position REAL, PRIMARY KEY (site, date, page));
-CREATE TABLE country_daily (
-  site TEXT NOT NULL, date TEXT NOT NULL, country TEXT NOT NULL, clicks INTEGER,
-  impressions INTEGER, ctr REAL, position REAL, PRIMARY KEY (site, date, country));
-CREATE TABLE cwv_snapshots (
-  site TEXT NOT NULL, url TEXT NOT NULL, captured_at TEXT NOT NULL,
-  lcp_p75 REAL, inp_p75 REAL, cls_p75 REAL, source TEXT NOT NULL, form_factor TEXT,
-  lh_performance REAL, lh_accessibility REAL, lh_best_practices REAL, lh_seo REAL);
-CREATE TABLE sites (
-  property TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,
-  brand_token TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE collection_runs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, started_at TEXT NOT NULL,
-  finished_at TEXT, rows_written INTEGER, status TEXT NOT NULL, error TEXT);
-`;
+/** Read from the collector, so the demo always has the real tables. */
+function collectorSchema(): string {
+  const source = fs.readFileSync(
+    new URL("../../collector/seocockpit/db.py", import.meta.url),
+    "utf8"
+  );
+  const schema = source.match(/^_SCHEMA = """$([\s\S]*?)^"""$/m)?.[1];
+  if (!schema) throw new Error("No _SCHEMA found in collector/seocockpit/db.py");
+  return schema;
+}
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -157,6 +145,82 @@ const THIN_QUERIES: DemoQuery[] = [
   { query: "demo saas pricing", recent: { impressions: 4, clicks: 1, position: 3.2 }, prior: { impressions: 4, clicks: 1, position: 3.1 } },
 ];
 
+/** Share of the site's impressions, as [value, share] pairs. */
+type Split = [string, number][];
+
+const RICH_PAGES: Split = [
+  ["", 0.34],
+  ["naocare-za-vid", 0.2],
+  ["kontaktna-sociva", 0.17],
+  ["naocare-za-sunce", 0.1],
+  ["ocni-pregled", 0.08],
+  ["blog/kako-izabrati-okvire", 0.06],
+  ["cenovnik", 0.05],
+];
+
+const RICH_COUNTRIES: Split = [
+  ["srb", 0.76],
+  ["bih", 0.09],
+  ["mne", 0.06],
+  ["hrv", 0.04],
+  ["deu", 0.03],
+  ["aut", 0.02],
+];
+
+/** GA4 dimension -> how the day's sessions split over its values. */
+const RICH_VISITS: Record<string, Split> = {
+  channel: [["Organic Search", 0.56], ["Direct", 0.2], ["Organic Social", 0.15], ["Referral", 0.09]],
+  source_medium: [
+    ["google / organic", 0.52],
+    ["(direct) / (none)", 0.2],
+    ["instagram.com / referral", 0.15],
+    ["demo-imenik.test / referral", 0.09],
+    ["bing / organic", 0.04],
+  ],
+  landing_page: RICH_PAGES.map(([path, share]) => [`/${path}`, share]),
+};
+
+/** Searches the demo site never appears for, one of each kind the panel shows. */
+const RICH_DEMAND: { keyword: string; risingPct?: number; risingLabel?: string }[] = [
+  { keyword: "progresivna sočiva cena" },
+  { keyword: "okviri za naočare akcija" },
+  { keyword: "naočare za vožnju noću cena" },
+  { keyword: "dnevna sočiva online" },
+  { keyword: "optika beograd centar" },
+  { keyword: "optičar novi sad" },
+  { keyword: "pregled vida niš" },
+  { keyword: "da li su sočiva bezbedna" },
+  { keyword: "kako očistiti naočare" },
+  { keyword: "koliko traju kontaktna sočiva" },
+  { keyword: "fotohromatska stakla", risingLabel: "Breakout" },
+  { keyword: "plavi filter naočare", risingLabel: "+180%", risingPct: 180 },
+  { keyword: "titanijumski okviri" },
+  { keyword: "naočare za čitanje" },
+  { keyword: "sočiva u boji" },
+];
+
+/** What a live search returned for two of them. */
+const RICH_SERPS: { keyword: string; localPack: number; domains: string[] }[] = [
+  {
+    keyword: "progresivna sočiva cena",
+    localPack: 0,
+    domains: ["vid-centar.test", "optika-primer.test", "kupujemprodajem.com", "okulista.test", "sociva-shop.test"],
+  },
+  {
+    keyword: "optika beograd centar",
+    localPack: 1,
+    domains: ["optika-primer.test", "vid-centar.test", "instagram.com", "beograd-vodic.test", "okviri.test"],
+  },
+];
+
+/** Queries two pages compete for: [query, page, clicks, impressions, position]. */
+const RICH_QUERY_PAGES: [string, string, number, number, number][] = [
+  ["sočiva cena", "kontaktna-sociva", 21, 760, 17.1],
+  ["sočiva cena", "cenovnik", 7, 402, 20.8],
+  ["naočare za vid cena", "naocare-za-vid", 44, 430, 11.4],
+  ["naočare za vid cena", "cenovnik", 13, 236, 13.3],
+];
+
 interface DemoSite {
   property: string;
   slug: string;
@@ -202,9 +266,100 @@ const SITES: DemoSite[] = [
   },
 ];
 
+/** Fills every panel beyond the query lists for the rich site. */
+function seedPanels(db: BetterSqlite3.Database, site: DemoSite, asOf: string): void {
+  const now = new Date().toISOString();
+  const recentEnd = addDays(asOf, -LAG_DAYS);
+  const recentStart = addDays(recentEnd, -(WINDOW_DAYS - 1));
+
+  const totals = db
+    .prepare<[string], { date: string; clicks: number; impressions: number; position: number }>(
+      "SELECT date, clicks, impressions, position FROM totals_daily WHERE site = ?"
+    )
+    .all(site.property);
+  for (const [table, column, split, prefix] of [
+    ["page_daily", "page", RICH_PAGES, site.property],
+    ["country_daily", "country", RICH_COUNTRIES, ""],
+  ] as const) {
+    const insert = db.prepare(
+      `INSERT INTO ${table} (site, date, ${column}, clicks, impressions, ctr, position) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const day of totals) {
+      for (const [value, share] of split) {
+        const clicks = Math.round(day.clicks * share);
+        const impressions = Math.round(day.impressions * share);
+        insert.run(site.property, day.date, prefix + value, clicks, impressions, clicks / impressions, day.position);
+      }
+    }
+  }
+
+  const insertPair = db.prepare(
+    "INSERT INTO query_page_snapshot VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  );
+  for (const [query, page, clicks, impressions, position] of RICH_QUERY_PAGES) {
+    insertPair.run(
+      site.property, query, site.property + page, clicks, impressions, clicks / impressions,
+      position, recentStart, recentEnd, now
+    );
+  }
+
+  db.prepare(
+    "INSERT INTO cwv_snapshots VALUES (?, ?, ?, 2140, 180, 0.04, 'crux', 'PHONE', 88, 96, 100, 92)"
+  ).run(site.property, site.property, now);
+
+  const insertDemand = db.prepare(
+    "INSERT INTO demand_keywords (site, keyword, source, suggest_rank, rising_pct, rising_label, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  );
+  RICH_DEMAND.forEach(({ keyword, risingPct, risingLabel }, i) => {
+    const trending = risingPct !== undefined || risingLabel !== undefined;
+    insertDemand.run(
+      site.property, keyword, trending ? "serpapi_trends" : "autocomplete", trending ? null : i,
+      risingPct ?? null, risingLabel ?? null, now, now
+    );
+  });
+
+  const insertCheck = db.prepare(
+    "INSERT INTO serp_checks VALUES (?, ?, ?, 'rs', 'sr', NULL, 10, ?, 0, 0, NULL)"
+  );
+  const insertResult = db.prepare("INSERT INTO serp_results VALUES (?, ?, ?, ?, ?, ?, NULL)");
+  for (const { keyword, localPack, domains } of RICH_SERPS) {
+    insertCheck.run(site.property, keyword, now, localPack);
+    domains.forEach((domain, i) =>
+      insertResult.run(site.property, keyword, now, i + 1, domain, `https://${domain}/primer`)
+    );
+  }
+
+  db.prepare("UPDATE sites SET ga4_enabled = 1, share_analytics = 1 WHERE property = ?").run(site.property);
+  const insertVisits = db.prepare("INSERT INTO ga4_daily VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertSplit = db.prepare("INSERT INTO ga4_breakdown_daily VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const insertEvent = db.prepare("INSERT INTO ga4_event_daily VALUES (?, ?, ?, '', ?, ?)");
+  for (let i = 90; i >= 1; i--) {
+    const date = addDays(asOf, -i);
+    const sessions = Math.round((44 - i * 0.2) * wobble("sessions", i, 0.3));
+    const leads = i % 3 === 0 ? 1 : 0;
+    const chats = i % 2 === 0 ? 2 : 0;
+    insertVisits.run(
+      site.property, date, sessions, Math.round(sessions * 0.7), Math.round(sessions * 0.62),
+      Math.round(sessions * 2.3), leads + chats, sessions * 74
+    );
+    for (const [dimension, split] of Object.entries(RICH_VISITS)) {
+      split.forEach(([value, share], k) => {
+        const part = Math.round(sessions * share);
+        insertSplit.run(site.property, date, dimension, value, part, Math.round(part * 0.62), k === 0 ? leads + chats : 0);
+      });
+    }
+    if (leads) insertEvent.run(site.property, date, "generate_lead", leads, leads);
+    if (chats) insertEvent.run(site.property, date, "whatsapp_click", chats, chats);
+  }
+}
+
 function seed(outPath: string): void {
+  // Never write demo rows into a database that already holds something.
+  if (fs.existsSync(outPath)) {
+    throw new Error(`${outPath} already exists. Delete it or choose another path.`);
+  }
   const db = new BetterSqlite3(outPath);
-  db.exec(SCHEMA);
+  db.exec(collectorSchema());
 
   const asOf = todayUTC();
   const recentEnd = addDays(asOf, -LAG_DAYS);
@@ -303,6 +458,7 @@ function seed(outPath: string): void {
     seedWindow(site, recentStart, recentEnd, (q) => q.recent);
     insertRun.run(site.property, now, now, 100, "success", null);
   }
+  seedPanels(db, SITES[0], asOf);
 
   db.close();
 

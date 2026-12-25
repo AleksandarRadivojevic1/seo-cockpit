@@ -35,9 +35,10 @@ For each configured site, in its own try/except (one failing site never stops
 the others), with a `collection_runs` row:
 
 1. **Search Console**: totals, queries, pages and countries per day for the
-   window, upserted. Window: the last **5 days** before the 3-day lag
-   (incremental), or **90 days** (backfill). A site with no history yet always
-   backfills.
+   window, upserted. Window: the last **5 days** before the 3-day lag, or
+   everything since the newest stored day if that is longer ago, up to 90 days.
+   So an outage refills itself. A site with no history yet gets the full **90
+   days** (backfill). A failed request is retried for about 15 seconds.
 2. **Query × page snapshot** for the last 28 days, replacing the previous one
    (for cannibalization).
 3. **Core Web Vitals** for the homepage: field p75 from CrUX (phone), falling

@@ -43,7 +43,8 @@ cd ~/server && docker compose up -d --build seo-cockpit-collector seo-cockpit-da
    Search Console domain, `share_analytics: true` to show the client) to its
    entry in `sites.yaml` or `user-sites.json`.
 4. Run collection. GA4 backfills 90 days on its first run, and the site page
-   gets a Visitors (GA4) section. Client share links never show it.
+   gets a **Visitors** section. The client's live view gets a plainer one only with
+   `share_analytics: true`.
 5. For sites you build: mark form submits, WhatsApp clicks and bookings as key
    events, register `lead_source` as an event-scoped custom dimension, and turn
    on the internal-traffic filter.
@@ -62,8 +63,8 @@ cd ~/server && docker compose up -d --build seo-cockpit-collector seo-cockpit-da
    ```
 
    Replace `SLUG` with the site's slug, e.g. `deimos-agency`.
-3. The next collection run pulls it, and the admin site page gets a Page
-   experience (Clarity) section. Client share links never show it.
+3. The next collection run pulls it, and it appears under **Visitors** on the
+   admin site page. Client share links never show it.
 
 **In config** (for seeds, SERP location and anything version-controlled): add
 an entry to `collector/sites.yaml` (see [The collector](03-collector.md#configuration-collectorsitesyaml)),
@@ -90,8 +91,8 @@ Nothing metered runs on a schedule.
 Snapshots are `seo-<date>.db` in the backup directory (14 kept). DEPLOY.md
 §1b "Restoring a snapshot" has the exact commands. In short: stop the collector,
 keep the current file aside, copy the snapshot to `data/seo.db`, start the
-collector, and let the next run re-fetch the days since the snapshot (the
-incremental window covers 5 days; run `run --backfill` if the gap is longer).
+collector. The next run re-fetches every day since the snapshot, up to 90 days
+back.
 
 ## Alerts you can get
 
@@ -109,8 +110,8 @@ incremental window covers 5 days; run `run --backfill` if the gap is longer).
 |---|---|
 | Dashboard says "Not found" | You used a host not listed in `SEO_INTERNAL_HOSTS` |
 | Dashboard asks for a password and refuses it | Wrong `SEO_DASHBOARD_USER` / `SEO_DASHBOARD_PASSWORD` in `~/server/.env` |
-| A site is **Stale** or **Broken** | Collection hasn't succeeded for 5+ or 10+ days: check the collector logs and the health panel |
-| A site shows 403 in the health panel | The service account can't read that property |
+| A site is **Stale** or **Broken** | Collection hasn't succeeded for 5+ or 10+ days: check the collector logs and the status line on the home page |
+| A site shows a 403 on the home page | The service account can't read that property |
 | Panels say "not collected yet" | Normal for features that need a run (CWV, cannibalization) or a metered command (demand from Trends, SERP) |
 | "Progress" in the report is empty | Needs about two months of history |
 | Client link 404s | Revoked, or the site was removed. Create a new link |

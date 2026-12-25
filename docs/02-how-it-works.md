@@ -7,6 +7,7 @@ flowchart LR
     subgraph google[" Google and friends "]
         gsc["Search Console API"]
         crux["CrUX + PageSpeed Insights"]
+        visits["GA4 + Clarity<br/>(per site, optional)"]
         ac["Autocomplete (free)"]
         serpapi["SerpApi (metered):<br/>Trends + live SERPs"]
     end
@@ -22,6 +23,7 @@ flowchart LR
 
     gsc --> col
     crux --> col
+    visits --> col
     ac --> col
     serpapi -. "only when you run it" .-> col
     col -- "only writer" --> db
@@ -33,8 +35,8 @@ flowchart LR
     client --> dash
 ```
 
-- The **collector** is the only process that talks to Google or SerpApi, holds
-  the service-account key, and writes `seo.db`. Every write is an idempotent
+- The **collector** is the only process that talks to Google, Clarity or SerpApi,
+  holds their keys, and writes `seo.db`. Every write is an idempotent
   upsert, so re-collecting a day never duplicates rows.
 - The **dashboard** mounts the database read-only. It can't corrupt history;
   rebuild or restart it any time. All analysis (windows, signals, scores,
@@ -55,7 +57,9 @@ flowchart LR
 | `cwv_snapshots` | site, url, captured_at | LCP / INP / CLS p75, source (`crux` or `psi`), form factor, four Lighthouse scores |
 | `demand_keywords` | site, keyword, source | Discovered searches: autocomplete rank, Trends rising %, first / last seen. **NULL means "not measured", never 0** |
 | `serp_checks` / `serp_results` | site, keyword, checked_at | One row per SERP actually looked at (a failed check writes nothing), and its organic results |
-| `sites` | property | Display name, slug, brand token, active flag |
+| `ga4_daily`, `ga4_breakdown_daily`, `ga4_event_daily` | site, date, … | Visitors per day, split by channel, source, landing page and so on, and by event |
+| `clarity_*` | site, window_end, … | Page experience per 24-hour pull, plus every call made and its raw body |
+| `sites` | property | Display name, slug, brand token, report language, and flags: active, GA4, Clarity, visitors shared with the client |
 | `collection_runs` | id | Each run per site: start, finish, rows written, status, error |
 
 `site` in every table is the GSC property string (`sc-domain:example.com` or
@@ -84,10 +88,16 @@ impressions** in the recent window are ignored as noise.
 | **Emerging** | In the recent window, absent from the prior one |
 | **Rising** | Impressions up by **10 or more** |
 | **Climbing** | Average position improved by **3 or more** spots |
-| **Declining** | Impressions down by 10 or more, **or** position worse by 3 or more |
+| **Declining** | Impressions down by 10 or more, **or** position worse by 3 or more, unless the query is rising |
 | **Non-brand** | Doesn't contain the site's brand token (diacritics folded, so "optika" matches "Optika") |
 
-A query can be rising and climbing at once. Each list is capped at 50 entries.
+A query can be rising and climbing at once, but never rising and declining: one
+that starts showing for many more searches usually gains them at worse positions,
+which pulls its average down without anything being lost. Each list is capped at 50
+entries.
+
+A query that vanished completely has no recent impressions, so it is in none of the
+lists.
 
 ## Opportunity score
 
@@ -97,8 +107,7 @@ score = impressions × max(0, position − 10) × (1 − CTR)
 
 Lots of impressions, far from page 1, few clicks: big score. A query already
 on page 1 (position 10 or better) scores 0: it's listed as "you already rank
-for this", not as remaining upside. This is the "striking distance" ranking:
-the top of the list is where a little work moves a query onto page 1.
+for this", not as remaining upside.
 
 ## Brand split
 
@@ -114,6 +123,9 @@ From `query_page_snapshot`: a query is cannibalized when **two or more pages**
 each have at least **10 impressions** for it and the runner-up has at least
 **20 %** of the leader's impressions. The panel names the page that should win and the
 impressions at stake.
+
+Brand queries are left out. For a search of the site's own name Google shows several
+of its pages under one result, which looks the same in the data and is good news.
 
 ## Demand gaps
 
@@ -139,9 +151,10 @@ spending credits again.
 
 ## Freshness and health
 
-- **Per site:** Fresh (≤ 4 days behind), Stale (5–9), Broken (10+), No data.
-- **Collector:** the overview's health panel compares the last run with the
-  schedule (03:00 UTC plus a 2-hour grace) and shows failed sites with their
+- **Per site:** up to 4 days behind is fresh, then Stale (5–9), Broken (10+), or No
+  data.
+- **Collector:** the status line on the home page compares the last run with the
+  schedule (03:00 UTC plus a 2-hour grace). Failed sites are listed with their
   error.
 
 Next: [The collector](03-collector.md)

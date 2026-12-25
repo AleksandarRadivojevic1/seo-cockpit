@@ -49,9 +49,9 @@ docker builder prune -f          # ~4 GB reclaimable after a rebuild
 
 ### Memory during the build
 
-The Pi has 4 GB with ~2.1 GB available while the existing stack (Home
-Assistant, Grafana, InfluxDB, Node-RED, …) is running, plus 2 GB of zram swap.
-A Next build fits, but there is not a lot of headroom. If `next build` is
+The Pi has 4 GB, with ~1.4 GB available while everything else on it is running
+(2026-12-25), plus 2 GB of zram swap. A Next build fits, but there is not a lot
+of headroom. If `next build` is
 OOM-killed, cap the heap rather than stopping other services:
 
 ```bash
@@ -152,21 +152,11 @@ did nothing. Measured with better-sqlite3 on 2026-10-09: an open handle kept
 reading the old rows whether the snapshot went in by `mv` or by `cp` over the
 file, while a fresh handle read the restored ones.
 
-**Then refill the gap.** A snapshot stops at the day it was taken, and the
-nightly run only re-fetches its last 5 days (plus the 3-day GSC lag), so any
-older days between the snapshot and now stay missing. A backfill re-fetches 90
-days; the upserts are idempotent, so it only fills holes:
-
-```bash
-docker compose run --rm seo-cockpit-collector \
-  python -m seocockpit.schedule run --backfill
-```
-
-Core Web Vitals and the query × page snapshot are point-in-time, so the days
-in between can't be recovered for those; only the Search Console tables can.
-The same backfill fills the hole left by any outage longer than a week (a
-outage that kept the Pi down 2026-09-22 → 10-06 left 2026-09-20 → 09-28
-missing on every site).
+**The gap refills itself.** A snapshot stops at the day it was taken; the next run
+starts from the newest stored day, up to 90 days back. The same goes for any
+outage. Core Web Vitals and the query × page snapshot are point-in-time, so the
+days in between can't be recovered for those; only the Search Console and GA4
+tables can.
 
 ---
 
@@ -260,7 +250,7 @@ opens their report (their site's language, SR / EN switch, PDF download) and a
 read-only **Live data** tab, and nothing else: on that address every other path
 is a 404, and the token alone decides which site is shown.
 
-- **Create a link** on the site's page ("Share with client"). The URL is shown
+- **Create a link** on the site's page (**Share link**). The URL is shown
   **once**: only a hash of its token is stored (`config/share-links.json`), so a
   lost link is revoked and replaced, never recovered.
 - **List and revoke** links at `/sites/links`. Links never expire. Removing a
@@ -419,9 +409,7 @@ mkdir -p config              # dashboard writes user-sites.json here (see 1c)
 ### Fold in the services
 
 Append the two services from `src/deploy/compose.snippet.yml` to
-`~/server/docker-compose.yml` under its existing `services:` key (which already
-holds `homeassistant`, `mosquitto`, `influxdb`, `grafana`, `nodered`, `ntfy`,
-`changedetection`, `homepage`, `wireguard`, `matter-server`).
+`~/server/docker-compose.yml` under its existing `services:` key.
 
 **Back up and validate — this file runs the whole house:**
 
@@ -449,13 +437,8 @@ leave the database owned by a uid with no host account — needing `sudo` to bac
 up or inspect. Set `SEO_COCKPIT_UID`/`GID` in `~/server/.env` if your account
 is not 1000 (`id -u`).
 
-**Port 8091 was verified free on 2026-07-26.** For reference, what is already
-published: 80 (homepage), 1883 (mosquitto), 1880 (nodered), 3000 (grafana),
-5000 (changedetection), 8086 (influxdb), 8090 (ntfy), 51820/udp (wireguard).
-Note 3000 is taken by Grafana — that is fine, the dashboard only uses 3000
-*inside* its container and publishes on 8091.
-
-Re-check before bringing it up, in case the stack has changed:
+The dashboard publishes on **8091**; 3000 is only used inside its container.
+Before the first start, check that the port is free:
 
 ```bash
 ss -ltnp | grep 8091 || echo "8091 free"
@@ -512,7 +495,7 @@ for row in db.execute("SELECT COUNT(*), COUNT(DISTINCT country) FROM country_dai
 PY
 ```
 
-Expect `status=success` for all three sites, a non-zero Lighthouse count, and
+Expect `status=success` for every site, a non-zero Lighthouse count, and
 non-zero country rows. (Install `sqlite3` with `sudo apt install sqlite3` if you
 would rather query it directly — nothing here depends on it.)
 
@@ -526,7 +509,7 @@ would rather query it directly — nothing here depends on it.)
 > freshness badge accounts for it.
 
 Then load `http://piserver.local:8091` (or `http://192.168.1.156:8091`) and
-confirm all three sites render.
+confirm every site renders.
 
 ---
 
@@ -553,8 +536,8 @@ address.
 `lib/db.ts` opens with `fileMustExist: true` and throws a clear message. The
 database only exists after the collector's first run — run the backfill first.
 
-**Health panel says "Not running" while the cards look fresh.** That is the
-panel working. It is schedule-aware: it checks whether a run *happened* in the
+**The home page says "Collector not running" while the sites look fresh.** That is
+the check working. It is schedule-aware: it checks whether a run *happened* in the
 expected slot, not how old the data is. `COLLECTOR_SCHEDULE_HOUR` and
 `COLLECTOR_GRACE_HOURS` in compose must match the collector's real schedule
 (03:00 UTC, 2h grace) or it will misreport.
@@ -597,8 +580,9 @@ container actually runs as:
 docker compose run --rm seo-cockpit-collector id
 ```
 
-**Radar/country panels empty.** `lh_*` and `country_daily` are populated only by
-runs made after Task 11d. Re-run the backfill.
+**`docker logs seo-cockpit-collector` stops days ago but collection works.** After a
+hard restart of the Pi, Docker can stop reading the old log file at the break. Use
+`docker logs --tail 100`, which reads from the end.
 
 **Every route 500s with `ERROR 318203710` / `ERR_DLOPEN_FAILED`.** Full message
 in `docker logs seo-cockpit-dashboard`:
@@ -639,7 +623,5 @@ sudo wg-quick up wg0     # then browse to http://192.168.1.156:8091
 sudo wg show             # "allowed ips: 0.0.0.0/0, ::/0" is what makes it work
 ```
 
-If a client ever needs their own link — as opposed to you presenting it — do
-**not** port-forward. That needs auth in front of the app (Cloudflare Tunnel +
-Cloudflare Access is the natural fit) and per-site scoping first, so client A
-cannot see client B's data.
+Clients don't need any of this: they get a share link on `clients.deimos.agency`
+that opens only their own site (section 1d).
