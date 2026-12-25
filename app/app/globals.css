@@ -1,7 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  @media screen {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -149,80 +155,79 @@
   --legend-track: oklch(0.92 0.004 286.32);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --chart-background: oklch(0.145 0 0);
-  --chart-foreground: oklch(0.45 0 0);
-  --chart-foreground-muted: oklch(0.65 0.01 260);
-  --chart-crosshair: oklch(0.45 0 0);
-  --chart-grid: oklch(0.25 0 0);
-  --chart-brush-border: var(--chart-grid);
-  --chart-marker-background: oklch(0.25 0.01 260);
-  --chart-marker-border: oklch(0.4 0.01 260);
-  --chart-marker-foreground: oklch(0.9 0 0);
-  --chart-label: oklch(0.75 0.01 260);
-  --chart-scale-01: oklch(0.28 0.03 270);
-  --chart-scale-02: oklch(0.38 0.04 270);
-  --chart-scale-03: oklch(0.48 0.05 270);
-  --chart-scale-04: oklch(0.58 0.06 270);
-  --chart-scale-05: oklch(0.68 0.07 270);
-  --chart-scale-pattern-color: oklch(0.145 0 0);
+/* Screen only: on paper dark mode's light text would vanish, and its colours
+   would tint the report. */
+@media screen {
+  .dark {
+    /* Native controls (date picker, select, scrollbar) follow the theme. */
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+    --chart-background: oklch(0.145 0 0);
+    --chart-foreground: oklch(0.45 0 0);
+    --chart-foreground-muted: oklch(0.65 0.01 260);
+    --chart-crosshair: oklch(0.45 0 0);
+    --chart-grid: oklch(0.25 0 0);
+    --chart-brush-border: var(--chart-grid);
+    --chart-marker-background: oklch(0.25 0.01 260);
+    --chart-marker-border: oklch(0.4 0.01 260);
+    --chart-marker-foreground: oklch(0.9 0 0);
+    --chart-label: oklch(0.75 0.01 260);
+    --chart-scale-01: oklch(0.28 0.03 270);
+    --chart-scale-02: oklch(0.38 0.04 270);
+    --chart-scale-03: oklch(0.48 0.05 270);
+    --chart-scale-04: oklch(0.58 0.06 270);
+    --chart-scale-05: oklch(0.68 0.07 270);
+    --chart-scale-pattern-color: oklch(0.145 0 0);
 
-  /* Dark steps are SELECTED against the dark surface, not flipped from light:
-     the ramp still darkens-to-lightens with magnitude, but anchored so the
-     lowest bin reads above oklch(0.145) rather than vanishing into it.
-     --geo-none stays chroma 0 for the same off-ramp reason as in light mode. */
-  --geo-none: oklch(0.26 0 0);
-  --geo-1: oklch(0.42 0.07 165);
-  --geo-2: oklch(0.54 0.1 165);
-  --geo-3: oklch(0.66 0.13 165);
-  --geo-4: oklch(0.79 0.15 165);
-  --geo-border: oklch(0.32 0 0);
-  --legend: oklch(0.21 0.006 285.885);
-  --legend-foreground: oklch(0.985 0 0);
-  --legend-muted: oklch(0.274 0.006 286.033);
-  --legend-muted-foreground: oklch(0.705 0.015 286.067);
-  --legend-track: oklch(0.274 0.006 286.033);
+    /* Dark steps are SELECTED against the dark surface, not flipped from light:
+       the ramp still darkens-to-lightens with magnitude, but anchored so the
+       lowest bin reads above oklch(0.145) rather than vanishing into it.
+       --geo-none stays chroma 0 for the same off-ramp reason as in light mode. */
+    --geo-none: oklch(0.26 0 0);
+    --geo-1: oklch(0.42 0.07 165);
+    --geo-2: oklch(0.54 0.1 165);
+    --geo-3: oklch(0.66 0.13 165);
+    --geo-4: oklch(0.79 0.15 165);
+    --geo-border: oklch(0.32 0 0);
+    --legend: oklch(0.21 0.006 285.885);
+    --legend-foreground: oklch(0.985 0 0);
+    --legend-muted: oklch(0.274 0.006 286.033);
+    --legend-muted-foreground: oklch(0.705 0.015 286.067);
+    --legend-track: oklch(0.274 0.006 286.033);
+  }
 }
 
 @layer base {
-  /* Native controls (date picker, select, scrollbar) follow the dark theme.
-     Screen only: in print it would tint the report's paper. */
-  @media screen {
-    .dark {
-      color-scheme: dark;
-    }
-  }
   * {
     @apply border-border outline-ring/50;
   }
@@ -246,22 +251,10 @@
 }
 
 @media print {
-  /* The OS-driven dark class is set before first paint by the inline script
-     in layout.tsx, so a plain `:root` override loses and the PDF prints as a
-     black rectangle. Beat `.dark` unconditionally. */
-  html.dark,
-  html.dark body,
-  html,
-  body {
-    background: #fff !important;
-    color: #16181d !important;
-  }
-
-  /* The report's cover is a black page (@page cover). A white root would be
+  /* The report's cover is a black page (@page cover). A white body would be
      painted over that and show as a pale hairline at the page's edge. */
-  html:has(.report),
-  html:has(.report) body {
-    background: none !important;
+  body:has(> .report) {
+    background: none;
   }
 
   .report {
@@ -282,8 +275,9 @@
     break-after: avoid;
   }
 
-  /* Anything outside the report itself is chrome, not document. */
-  body > *:not(.report) {
+  /* On the report's page, anything outside the report itself is chrome, not
+     document. Every other page prints as it is. */
+  body:has(> .report) > *:not(.report) {
     display: none !important;
   }
 }
