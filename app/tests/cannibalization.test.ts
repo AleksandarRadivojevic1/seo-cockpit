@@ -62,13 +62,29 @@ describe("detectCannibalization", () => {
 
 describe("buildCannibalization", () => {
   it("reports notCollected when there are no snapshot rows", () => {
-    expect(buildCannibalization([])).toEqual({ notCollected: true, items: [] });
+    expect(buildCannibalization([], "cajs")).toEqual({ notCollected: true, items: [] });
   });
 
   it("reports collected-but-empty when rows exist but none cannibalize", () => {
-    expect(buildCannibalization([row("q", "p1", 5, 100, 3)])).toEqual({
+    expect(buildCannibalization([row("q", "p1", 5, 100, 3)], "cajs")).toEqual({
       notCollected: false,
       items: [],
     });
+  });
+
+  it("leaves out searches for the site's own name, where several pages are sitelinks", () => {
+    // Google answers a search for the business itself with the homepage plus
+    // sitelinks such as booking and contact. Those pages are not competing.
+    const pages = (query: string) => [
+      row(query, "https://x.test/", 10, 200, 2),
+      row(query, "https://x.test/zakazivanje", 0, 50, 4),
+      row(query, "https://x.test/kontakt", 0, 40, 5),
+    ];
+    const { notCollected, items } = buildCannibalization(
+      [...pages("optika Čajs"), ...pages("naocare za sunce")],
+      "cajs"
+    );
+    expect(notCollected).toBe(false);
+    expect(items.map((item) => item.query)).toEqual(["naocare za sunce"]);
   });
 });

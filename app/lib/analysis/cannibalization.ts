@@ -5,6 +5,8 @@
  * without a re-collect.
  */
 
+import { isBrand } from "./brand";
+
 /** One row of the query x page snapshot (see lib/db.ts queryPageSnapshot). */
 export interface QueryPageRow {
   query: string;
@@ -73,9 +75,18 @@ export function detectCannibalization(rows: QueryPageRow[]): CannibalizedQuery[]
   return out.sort((a, b) => b.impressionsAtStake - a.impressionsAtStake);
 }
 
+/**
+ * Searches for the site's own name are left out. Google answers those with
+ * the homepage plus sitelinks, so several pages showing at once is normal,
+ * and "consolidate them" would be advice to merge away the contact page.
+ */
 export function buildCannibalization(
   rows: QueryPageRow[],
+  brandToken: string,
 ): CannibalizationBreakdown {
   if (rows.length === 0) return { notCollected: true, items: [] };
-  return { notCollected: false, items: detectCannibalization(rows) };
+  return {
+    notCollected: false,
+    items: detectCannibalization(rows.filter((row) => !isBrand(row.query, brandToken))),
+  };
 }

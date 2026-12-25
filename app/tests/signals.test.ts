@@ -212,6 +212,19 @@ describe("deriveSignals", () => {
     expect(entry!.positionDelta).toBe(0);
   });
 
+  it("declining: leaves out a query that is rising, however far its average position slipped", () => {
+    // Showing up for many more searches usually drags the average position
+    // down. Such a query used to be listed as rising AND declining, in the
+    // client report too.
+    const recent = new Map([["wider reach", agg({ impressions: 50, position: 70 })]]);
+    const prior = new Map([["wider reach", agg({ impressions: 5, position: 40 })]]);
+
+    const { rising, declining } = deriveSignals(recent, prior, BRAND);
+
+    expect(rising.map((e) => e.query)).toEqual(["wider reach"]);
+    expect(declining).toEqual([]);
+  });
+
   it("sort order: emerging/rising/climbing/declining each return multiple qualifying entries in their specified order", () => {
     const recent = new Map<string, AggregatedQuery>();
     const prior = new Map<string, AggregatedQuery>();

@@ -137,7 +137,8 @@ export function buildReportData(
     dataState: summary.dataState,
     clicks: {
       recent: summary.clicks.recent,
-      prior: summary.clicks.prior,
+      // A number for the digest's sake; hasPriorWindow says if it was measured.
+      prior: summary.clicks.prior ?? 0,
       deltaPct: hasPriorWindow ? summary.clicks.deltaPct : null,
     },
     impressions: totalImpressions,
@@ -151,8 +152,8 @@ export function buildReportData(
     // upside remaining. A client document's most important section must not
     // list the client's own name back at them as an "opportunity".
     opportunities: signals.nonBrandQueries.filter((e) => e.score > 0).slice(0, REPORT_LIMIT),
-    rising: signals.rising,
-    declining: signals.declining,
+    rising: signals.rising.slice(0, REPORT_LIMIT),
+    declining: signals.declining.slice(0, REPORT_LIMIT),
     topPages: topPages(
       pageRowsInRange(config.property, recentStart, recentEnd, db),
       REPORT_LIMIT

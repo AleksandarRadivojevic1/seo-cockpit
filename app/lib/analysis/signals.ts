@@ -113,13 +113,21 @@ export function deriveSignals(
       const impressionsDelta = entry.impressionsDelta as number;
       const positionDelta = entry.positionDelta as number;
 
-      if (impressionsDelta >= RISING_MIN_DELTA) {
+      const isRising = impressionsDelta >= RISING_MIN_DELTA;
+
+      if (isRising) {
         rising.push(entry);
       }
       if (positionDelta >= POSITION_MOVE_MIN) {
         climbing.push(entry);
       }
-      if (impressionsDelta <= -RISING_MIN_DELTA || positionDelta <= -POSITION_MOVE_MIN) {
+      // Never both rising and declining. A query that starts showing for many
+      // more searches usually picks them up at deep positions, which drags its
+      // average position down: wider reach, not a decline.
+      if (
+        !isRising &&
+        (impressionsDelta <= -RISING_MIN_DELTA || positionDelta <= -POSITION_MOVE_MIN)
+      ) {
         declining.push(entry);
       }
     }

@@ -176,7 +176,7 @@ export default function SiteDashboard({
   );
   const demand = buildDemandBreakdown(demandKeywords(config.property), everRanked);
   const serp = serpChecks(config.property);
-  const cannibalization = buildCannibalization(queryPageSnapshot(config.property));
+  const cannibalization = buildCannibalization(queryPageSnapshot(config.property), config.brandToken);
 
   const countries = buildCountryBreakdown(
     countryRowsInRange(config.property, recentStart, recentEnd)

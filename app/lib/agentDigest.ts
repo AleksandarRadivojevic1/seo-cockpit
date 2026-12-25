@@ -262,7 +262,10 @@ export function buildAgentDigest(
   const { recent, prior } = recentVsPrior(config.property, asOf, db);
   const signals = deriveSignals(recent, prior, config.brandToken);
 
-  const cannibalization = buildCannibalization(queryPageSnapshot(config.property, db));
+  const cannibalization = buildCannibalization(
+    queryPageSnapshot(config.property, db),
+    config.brandToken
+  );
   const cwv = latestCwv(config.property, db);
 
   return {

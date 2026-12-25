@@ -168,6 +168,25 @@ describe("buildReportData", () => {
     expect(data.measuredEnd).toBeNull();
   });
 
+  it("names only the strongest movers each way, like every other list in the report", () => {
+    seedTotals(db, "2026-07-23", 60);
+    const q = db.prepare(
+      "INSERT INTO query_daily (site, date, query, clicks, impressions, ctr, position) VALUES (?,?,?,0,?,0,5)"
+    );
+    // asOf 07-26: the recent window is 06-26..07-23, the prior one 05-29..06-25.
+    for (let i = 1; i <= 15; i += 1) {
+      q.run(CONFIG.property, "2026-06-10", `raste ${i}`, 5);
+      q.run(CONFIG.property, "2026-07-10", `raste ${i}`, 5 + 10 * i);
+      q.run(CONFIG.property, "2026-06-10", `pada ${i}`, 5 + 10 * i);
+      q.run(CONFIG.property, "2026-07-10", `pada ${i}`, 5);
+    }
+    const data = buildReportData(CONFIG, "2026-07-26", db);
+    expect(data.rising).toHaveLength(10);
+    expect(data.rising[0].query).toBe("raste 15");
+    expect(data.declining).toHaveLength(10);
+    expect(data.declining[0].query).toBe("pada 15");
+  });
+
   it("carries no Core Web Vitals snapshot: site speed is not in the report", () => {
     const data = buildReportData(CONFIG, "2026-07-26", db);
     expect(data).not.toHaveProperty("cwv");
