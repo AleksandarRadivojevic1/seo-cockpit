@@ -45,6 +45,11 @@ node --experimental-strip-types scripts/seed-demo-db.ts /tmp/demo.db
 SEO_DB_PATH=/tmp/demo.db npm run dev
 ```
 
+The first `npm run dev` or `npm run build` downloads General Sans, the client
+report's typeface, from Fontshare. Its licence allows using it but not
+redistributing it, so the file stays out of this public repo. The logo files in
+`app/public/` are unchanged copies from the Deimos brand kit.
+
 Open **`http://localhost:3000`**, not `127.0.0.1`: Next 16's dev server refuses
 client scripts from an origin it doesn't recognize, and every chart stays blank.
 

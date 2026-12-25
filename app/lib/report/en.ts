@@ -15,6 +15,7 @@ export const EN: ReportStrings = {
   preparedBy: "Prepared by",
   author: "Aleksandar Radivojević, Deimos Agency",
   authorSite: "deimos.agency",
+  phobos: "Phobos",
   period: "Period",
   print: "Download PDF",
   printBusy: "Preparing PDF…",

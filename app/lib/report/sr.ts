@@ -22,6 +22,8 @@ export const SR = {
   preparedBy: "Izveštaj pripremio",
   author: "Aleksandar Radivojević, Deimos Agency",
   authorSite: "deimos.agency",
+  /** On the cover's scale line; Mars and Deimos are the same in both languages. */
+  phobos: "Fobos",
   period: "Period",
   print: "Sačuvaj kao PDF",
   /** The server renders the document; on a Pi this takes a few seconds. */

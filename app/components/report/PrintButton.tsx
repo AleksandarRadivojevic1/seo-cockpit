@@ -60,12 +60,12 @@ export default function PrintButton({
 
   return (
     <div className="flex items-center gap-3">
-      {state === "error" && <span className="text-xs text-red-700">{labels.error}</span>}
+      {state === "error" && <span className="text-xs text-red-300">{labels.error}</span>}
       <a
         href={href}
         onClick={download}
         aria-busy={state === "busy"}
-        className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100 aria-busy:cursor-progress aria-busy:opacity-60"
+        className="rounded-full bg-[#f2eee6] px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-white aria-busy:cursor-progress aria-busy:opacity-60"
       >
         {state === "busy" ? labels.busy : labels.print}
       </a>

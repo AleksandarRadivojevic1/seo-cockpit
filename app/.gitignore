@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# The report's typeface: its licence keeps it out of a public repo
+# (downloaded by scripts/fetch-general-sans.mjs)
+/app/fonts/

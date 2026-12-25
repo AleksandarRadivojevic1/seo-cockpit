@@ -1,10 +1,10 @@
 import { cn } from "../lib/utils";
 
-// The report is always light paper; the live view follows the viewer's theme.
+// The report sits on black; the live view follows the viewer's theme.
 const TAB = {
   report: {
-    current: "bg-neutral-900 text-white",
-    other: "text-neutral-600 hover:bg-neutral-100",
+    current: "bg-white/15 text-white",
+    other: "text-neutral-400 hover:text-white",
   },
   live: {
     current: "bg-foreground text-background",

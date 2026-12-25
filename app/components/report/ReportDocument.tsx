@@ -30,6 +30,31 @@ function Caret({ up }: { up: boolean }) {
   );
 }
 
+/** The arrow in "from → to". Drawn, because General Sans has no arrow glyph. */
+function Arrow() {
+  return (
+    <svg width="18" height="8" viewBox="0 0 18 8" fill="none" aria-hidden="true">
+      <path d="M0 4h17M13.5.8 17 4l-3.5 3.2" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+/** A mark from the Deimos brand kit, copied unchanged into public/. */
+function Mark({ file, alt, className, width, height }: {
+  file: string;
+  alt: string;
+  className?: string;
+  width: number;
+  height: number;
+}) {
+  // An SVG gains nothing from next/image, and lazy loading could miss print.
+  // Low priority keeps React from adding a preload link for each small file.
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={`/${file}.svg`} alt={alt} className={className} width={width} height={height} fetchPriority="low" />
+  );
+}
+
 /** One before→after line in the growth section. A percentage rides along for
  *  clicks and impressions; a zero baseline shows "new" instead of an infinite
  *  number. Position passes `deltaPct: undefined` — its direction is carried by
@@ -51,22 +76,20 @@ function GrowthRow({
 }) {
   return (
     <div className="rb-growth-row">
-      <span className="lbl">{label}</span>
+      <span className="rpt-label">{label}</span>
       <span className="val">
         <span className="from">{before}</span>
-        <span className="arw">→</span>
+        <Arrow />
         {after}
       </span>
-      <span className="chg">
-        {deltaPct === undefined ? null : deltaPct === null ? (
-          <span className="rb-delta">{newLabel}</span>
-        ) : deltaPct === 0 ? null : (
-          <span className={`rb-delta${deltaPct > 0 ? " up" : ""}`}>
-            <Caret up={deltaPct > 0} />
-            {percent(Math.abs(deltaPct) / 100)}
-          </span>
-        )}
-      </span>
+      {deltaPct === undefined ? null : deltaPct === null ? (
+        <span className="rb-delta">{newLabel}</span>
+      ) : deltaPct === 0 ? null : (
+        <span className="rb-delta">
+          <Caret up={deltaPct > 0} />
+          {percent(Math.abs(deltaPct) / 100)}
+        </span>
+      )}
     </div>
   );
 }
@@ -74,10 +97,10 @@ function GrowthRow({
 /**
  * The client report document, in Serbian or English.
  *
- * A print document that happens to be served over HTTP: light colours are
- * literals rather than theme variables, the only interactive elements live in
- * the screen-only `toolbar`, and every section is `break-inside-avoid` so the
- * PDF never splits a finding across a page.
+ * A print document that happens to be served over HTTP: it looks the same in
+ * light and dark mode, the only interactive elements live in the screen-only
+ * `toolbar`, and the PDF never splits a section across a page. Its look is
+ * the Deimos brand guide's; the styles are in app/globals.css.
  *
  * `lang` is declared on the root so hyphenation, screen readers and the PDF
  * know the language; the root layout's `<html lang="en">` is wrong for a
@@ -100,42 +123,53 @@ export default function ReportDocument({
   const period = d.measuredStart && d.measuredEnd ? f.period(d.measuredStart, d.measuredEnd) : "—";
 
   return (
-    <div lang={lang} className="report mx-auto w-full max-w-[210mm] bg-white text-neutral-900">
+    <div lang={lang} className="report">
       {toolbar ? (
-        <div className="flex flex-wrap items-center justify-end gap-4 p-4 print:hidden">{toolbar}</div>
+        <div className="flex flex-wrap items-center justify-end gap-4 px-5 pt-5 sm:px-[20mm] print:hidden">
+          {toolbar}
+        </div>
       ) : null}
 
-      {/* Page 1 — dark branded cover (full-bleed in print via @page cover). */}
       <div className="report-cover">
-        <div className="rc-brand">
-          <span className="deimos-logo rc-logo" role="img" aria-label="Deimos" />
+        <div className="rc-top">
+          <Mark
+            file="deimos-horizontal-small-color-dark"
+            alt="Deimos"
+            className="rc-logo"
+            width={200}
+            height={46}
+          />
+          <span className="rpt-label">{t.docTitle}</span>
         </div>
-        <div className="rc-mid">
-          <div className="rc-doctype">{t.docTitle}</div>
-          <h1 className="rc-client">
-            {d.siteName}
-            <span className="serif">{period}</span>
-          </h1>
-          <hr className="rc-rule" />
+        <div className="rc-scale" aria-hidden="true">
+          <Mark file="deimos-signature-color-dark" alt="" width={324} height={80} />
+          <div className="rc-scale-labels rpt-label">
+            <span>Mars<br />R {f.decimal(3389.5)} km</span>
+            <span>{t.phobos}<br />{f.int(9377)} km</span>
+            <span>Deimos<br />{f.int(23460)} km</span>
+          </div>
         </div>
+        <h1 className="rc-client">{d.siteName}</h1>
+        <p className="rc-period">{period}</p>
         <div className="rc-foot">
           <div>
-            <div className="label">{t.preparedBy}</div>
-            <strong>{t.author}</strong>
+            <div className="rpt-label">{t.preparedBy}</div>
+            {t.author}
           </div>
-          <div style={{ textAlign: "right" }}>
-            <a href={`https://${t.authorSite}`}>{t.authorSite}</a>
-          </div>
+          <a href={`https://${t.authorSite}`}>{t.authorSite}</a>
         </div>
       </div>
 
-      {/* Page 2+ — light printable body. */}
       <div className="report-body">
         <div className="rb-head">
-          <div className="wm">
-            <span className="deimos-logo rb-logo" role="img" aria-label="Deimos" />
-          </div>
-          <div className="pg">
+          <Mark
+            file="deimos-horizontal-small-color-light"
+            alt="Deimos"
+            className="rb-logo"
+            width={148}
+            height={34}
+          />
+          <div className="rpt-label">
             {d.siteName} · {t.docTitle} · {period}
           </div>
         </div>
@@ -146,17 +180,17 @@ export default function ReportDocument({
         {d.dataState === "not-collected" && <p className="rb-lead">{t.notCollected}</p>}
         {d.dataState === "zero" && <p className="rb-lead">{t.measuredZero}</p>}
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.summary}</h2>
+        <section>
+          <h2>{t.summary}</h2>
           <div className="rb-kpis">
             <div className="rb-kpi">
               <div className="n">{f.int(d.clicks.recent)}</div>
-              <div className="u">{f.plural(d.clicks.recent, t.clicks)}</div>
+              <div className="rpt-label">{f.plural(d.clicks.recent, t.clicks)}</div>
               {/* The one directional comparison gets the compact caret chip;
                   the non-directional shapes (no prior window, prior-with-no-
                   clicks, flat) are stated in full below, never as a 0%. */}
               {d.hasPriorWindow && d.clicks.deltaPct !== null && d.clicks.deltaPct !== 0 && (
-                <div className={`rb-delta${d.clicks.deltaPct > 0 ? " up" : ""}`}>
+                <div className="rb-delta">
                   <Caret up={d.clicks.deltaPct > 0} />
                   {f.percent(Math.abs(d.clicks.deltaPct) / 100)}
                 </div>
@@ -164,41 +198,41 @@ export default function ReportDocument({
             </div>
             <div className="rb-kpi">
               <div className="n">{f.int(d.impressions)}</div>
-              <div className="u">{f.plural(d.impressions, t.impressions)}</div>
+              <div className="rpt-label">{f.plural(d.impressions, t.impressions)}</div>
             </div>
             <div className="rb-kpi">
               <div className="n">{d.avgPosition === null ? "—" : f.decimal(d.avgPosition)}</div>
-              <div className="u">{t.avgPosition}</div>
+              <div className="rpt-label">{t.avgPosition}</div>
             </div>
           </div>
           {/* Three shapes, three sentences, no silence: no prior window at all,
               a prior window with no clicks to divide by, and a flat comparison. */}
           {!d.hasPriorWindow
             ? d.measuredStart && (
-                <p className="mt-3 text-xs italic text-neutral-500">
+                <p className="rb-note">
                   {t.noPrior(f.date(d.measuredStart))}
                 </p>
               )
             : d.clicks.deltaPct === null ? (
-                <p className="mt-3 text-xs italic text-neutral-500">
+                <p className="rb-note">
                   {t.colClicks}: {t.noPriorClicks}
                 </p>
               ) : (
                 d.clicks.deltaPct === 0 && (
-                  <p className="mt-3 text-xs italic text-neutral-500">
+                  <p className="rb-note">
                     {t.colClicks}: {t.noChange}
                   </p>
                 )
               )}
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.growth}</h2>
+        <section>
+          <h2>{t.growth}</h2>
           {d.growth === null ? (
-            <p className="text-sm text-neutral-500">{t.growthEmpty}</p>
+            <p className="rb-lead">{t.growthEmpty}</p>
           ) : (
             <>
-              <p className="mb-4 text-sm text-neutral-600">
+              <p className="rb-lead">
                 {t.growthLead(
                   `${f.int(Math.round(d.growth.durationDays / 30))} ${f.plural(
                     Math.round(d.growth.durationDays / 30),
@@ -235,22 +269,22 @@ export default function ReportDocument({
           )}
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.trend}</h2>
+        <section>
+          <h2>{t.trend}</h2>
           {d.trend.length > 1 ? (
             <ReportChart points={d.trend} lang={lang} />
           ) : (
-            <p className="text-sm text-neutral-500">{t.trendEmpty}</p>
+            <p className="rb-lead">{t.trendEmpty}</p>
           )}
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.opportunities}</h2>
+        <section>
+          <h2>{t.opportunities}</h2>
           {d.opportunities.length === 0 ? (
-            <p className="text-sm text-neutral-500">{t.opportunitiesEmpty}</p>
+            <p className="rb-lead">{t.opportunitiesEmpty}</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-neutral-600">{t.opportunitiesLead}</p>
+              <p className="rb-lead">{t.opportunitiesLead}</p>
               <ReportTable
                 head={[t.colQuery, t.colPosition, t.colImpressions, t.colCtr]}
                 numeric={[false, true, true, true]}
@@ -265,32 +299,28 @@ export default function ReportDocument({
           )}
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.movement}</h2>
+        <section>
+          <h2>{t.movement}</h2>
           {d.rising.length === 0 && d.declining.length === 0 ? (
-            <p className="text-sm text-neutral-500">{t.movementEmpty}</p>
+            <p className="rb-lead">{t.movementEmpty}</p>
           ) : (
-            <dl className="text-sm">
-              <div className="mb-1.5">
-                <dt className="inline font-medium">{t.movementRising}: </dt>
-                <dd className="inline text-neutral-600">
-                  {d.rising.length === 0 ? t.movementNone : d.rising.map((e) => e.query).join(", ")}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">{t.movementDeclining}: </dt>
-                <dd className="inline text-neutral-600">
-                  {d.declining.length === 0
-                    ? t.movementNone
-                    : d.declining.map((e) => e.query).join(", ")}
-                </dd>
-              </div>
+            <dl className="rb-moves">
+              <dt>{t.movementRising}</dt>
+              <dd>
+                {d.rising.length === 0 ? t.movementNone : d.rising.map((e) => e.query).join(", ")}
+              </dd>
+              <dt>{t.movementDeclining}</dt>
+              <dd>
+                {d.declining.length === 0
+                  ? t.movementNone
+                  : d.declining.map((e) => e.query).join(", ")}
+              </dd>
             </dl>
           )}
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.sources}</h2>
+        <section>
+          <h2>{t.sources}</h2>
           <ReportTable
             head={["", t.colImpressions, ""]}
             numeric={[false, true, true]}
@@ -312,13 +342,13 @@ export default function ReportDocument({
               ],
             ]}
           />
-          <p className="mt-3 text-xs italic text-neutral-500">{t.sourcesNote}</p>
+          <p className="rb-note">{t.sourcesNote}</p>
         </section>
 
-        <section className="mb-8 break-inside-avoid">
-          <h2 className="rb-sec">{t.pages}</h2>
+        <section>
+          <h2>{t.pages}</h2>
           {d.topPages.length === 0 ? (
-            <p className="text-sm text-neutral-500">{t.pagesEmpty}</p>
+            <p className="rb-lead">{t.pagesEmpty}</p>
           ) : (
             <ReportTable
               head={[t.colPage, t.colClicks, t.colImpressions, t.colPosition]}
@@ -333,13 +363,13 @@ export default function ReportDocument({
           )}
         </section>
 
-        <section className="mb-8">
-          <h2 className="rb-sec">{t.demand}</h2>
+        <section>
+          <h2>{t.demand}</h2>
           {d.demand.notCollected || d.demand.gaps.length === 0 ? (
-            <p className="text-sm text-neutral-500">{t.demandEmpty}</p>
+            <p className="rb-lead">{t.demandEmpty}</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-neutral-600">
+              <p className="rb-lead">
                 {t.demandLead(d.demand.gaps.length, f.plural(d.demand.gaps.length, t.keywords))}
               </p>
               <ReportTable
@@ -350,15 +380,15 @@ export default function ReportDocument({
           )}
         </section>
 
-        <section className="mb-8">
-          <h2 className="rb-sec">{t.competitors}</h2>
+        <section>
+          <h2>{t.competitors}</h2>
           {d.serpState === "not-checked" ? (
-            <p className="text-sm text-neutral-500">{t.competitorsEmpty}</p>
+            <p className="rb-lead">{t.competitorsEmpty}</p>
           ) : d.competitors.length === 0 ? (
-            <p className="text-sm text-neutral-500">{t.competitorsEmptySerp}</p>
+            <p className="rb-lead">{t.competitorsEmptySerp}</p>
           ) : (
             <>
-              <p className="mb-3 text-sm text-neutral-600">{t.competitorsLead}</p>
+              <p className="rb-lead">{t.competitorsLead}</p>
               <ReportTable
                 head={[t.colDomain, t.colAppearances, t.colBest]}
                 numeric={[false, true, true]}
@@ -370,7 +400,7 @@ export default function ReportDocument({
           )}
         </section>
 
-        <footer className="rb-foot">
+        <footer className="rb-foot rpt-label">
           <span>{t.authorSite}</span>
           <span>{d.siteName}</span>
         </footer>

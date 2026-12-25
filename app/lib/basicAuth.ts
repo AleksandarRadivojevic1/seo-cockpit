@@ -62,8 +62,8 @@ export function reportRenderToken(auth: BasicAuthConfig): string {
 export const RENDER_TOKEN_PARAM = "render";
 
 const REPORT_PAGE = /^\/site\/[^/]+\/report$/;
-// Files in public/ (the report's logo and Next's stock icons) sit at the top
-// level; no app route does, so a GET there can only be a static file.
+// Files in public/ (the report's brand marks) sit at the top level; no app
+// route does, so a GET there can only be a static file.
 export const PUBLIC_IMAGE = /^\/[\w.-]+\.(?:svg|png|ico|jpe?g|webp)$/;
 
 export interface AuthRequest {

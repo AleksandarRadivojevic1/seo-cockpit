@@ -15,16 +15,11 @@ export default function ReportTable({
   numeric?: boolean[];
 }) {
   return (
-    <table className="w-full border-collapse text-sm">
+    <table className="rb-table">
       <thead>
         <tr>
           {head.map((h, i) => (
-            <th
-              key={h || `col-${i}`}
-              className={`border-b border-neutral-200 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-neutral-400 ${
-                numeric[i] ? "text-right" : "text-left"
-              }`}
-            >
+            <th key={h || `col-${i}`} className={numeric[i] ? "num" : undefined}>
               {h}
             </th>
           ))}
@@ -34,12 +29,7 @@ export default function ReportTable({
         {rows.map((row) => (
           <tr key={String(row[0])}>
             {row.map((cell, i) => (
-              <td
-                key={i}
-                className={`border-b border-neutral-100 py-1.5 ${
-                  numeric[i] ? "text-right tabular-nums" : "text-left"
-                }`}
-              >
+              <td key={i} className={numeric[i] ? "num" : undefined}>
                 {cell}
               </td>
             ))}

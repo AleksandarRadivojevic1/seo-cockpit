@@ -239,8 +239,7 @@
    result.
 
    `print-color-adjust: exact` is required: browsers drop background
-   graphics by default, which would silently remove the accent rule and the
-   chart's grid lines.                                                      */
+   graphics by default, which would silently print the cover white.         */
 @page {
   size: A4;
   margin: 18mm 16mm;
@@ -256,6 +255,13 @@
   body {
     background: #fff !important;
     color: #16181d !important;
+  }
+
+  /* The report's cover is a black page (@page cover). A white root would be
+     painted over that and show as a pale hairline at the page's edge. */
+  html:has(.report),
+  html:has(.report) body {
+    background: none !important;
   }
 
   .report {
@@ -282,139 +288,168 @@
   }
 }
 
-/* ---- Client report: Deimos Agency redesign -------------------------------
-   Dark branded cover (page 1, full-bleed) + light printable body. The brand
-   travels through the rust-orange accent, Inter + Newsreader-italic type, the
-   DEIMOS mark, and graphite-warm grays -- not the black canvas, which would
-   be wrong for a printed client document. Colours are literals (this surface
-   is not themed) and `.report` already carries print-color-adjust: exact.   */
+/* ---- Client report: Deimos brand -----------------------------------------
+   Set to the agency's brand guide: a black cover with the scale line, then
+   ink on paper. Orange is Mars and Deimos in the brand marks and nothing
+   else, so headings, figures and the chart are ink. The marks in public/ are
+   the brand kit's own files: scale them, never redraw, crop or recolour.
+   Colours are literals because this surface is not themed.                 */
 .report {
+  --rpt-bone: #f2eee6;
   --rpt-ink: #17150f;
-  --rpt-soft: #56514a;
-  --rpt-faint: #8a857c;
-  --rpt-line: #e7e2d8;
-  --rpt-cream: #f8f2e6;
-  --rpt-accent: #c1440e; /* print-safe deimos orange */
-  --rpt-accent-bright: #ff6b2c;
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --rpt-muted: #6a6152;
+  --rpt-line: #ddd2bd;
+  --rpt-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  width: 100%;
+  max-width: 210mm;
+  margin-inline: auto;
   color: var(--rpt-ink);
-  font-feature-settings: "cv05" 1;
+  font-family: var(--font-general), ui-sans-serif, system-ui, sans-serif;
 }
-.report .serif {
-  font-family: var(--font-newsreader), Georgia, serif;
-  font-style: italic;
+.report ::selection { background: #a8927a; color: #000; }
+.rpt-label,
+.rb-table th {
+  font-family: var(--rpt-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rpt-muted);
 }
 
-/* Full-bleed dark cover */
-@page cover { margin: 0; }
+/* The cover: full-bleed on page 1. The page is black too, or PDF viewers
+   show a pale hairline along its edge at some zoom levels. */
+@page cover { margin: 0; background: #000; }
 .report-cover {
+  --rpt-muted: #a8927a;
+  --rpt-line: #33302b;
   page: cover;
   min-height: 297mm;
-  color: #fff;
   display: flex;
   flex-direction: column;
-  padding: 26mm 24mm 22mm;
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 62% 44%, rgba(255, 107, 44, 0.2) 0%, rgba(255, 107, 44, 0.05) 34%, rgba(0, 0, 0, 0) 60%),
-    linear-gradient(180deg, #0b0b0c 0%, #000 100%);
+  padding: 20mm;
+  background: #000;
+  color: var(--rpt-bone);
 }
-.report-cover::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 42px);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 78%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 78%, transparent 100%);
-  pointer-events: none;
-}
-.report-cover > * { position: relative; }
-.rc-brand { display: flex; align-items: center; gap: 12px; }
-/* The real Deimos wordmark (serif letters, wireframe-moon "O"), traced vector.
-   One asset serves both surfaces: a CSS mask paints it in currentColor, cream
-   on the dark cover and ink on the light body, so it never needs a second file
-   or a raster. print-color-adjust keeps the mask fill from being dropped. */
-.deimos-logo {
-  display: inline-block;
-  background-color: currentColor;
-  -webkit-mask: url(/deimos-logo.svg) left center / contain no-repeat;
-  mask: url(/deimos-logo.svg) left center / contain no-repeat;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
-}
-.rc-logo { width: 171px; height: 36px; color: #f4f2ee; }
-.rb-logo { width: 95px; height: 20px; color: var(--rpt-ink); }
-.rc-mid { margin-top: auto; margin-bottom: auto; padding: 18mm 0; }
-.rc-doctype { font-size: 12px; letter-spacing: 0.26em; text-transform: uppercase; color: #94979e; margin-bottom: 20px; }
-.rc-client { font-size: 58px; line-height: 0.98; font-weight: 600; letter-spacing: -0.03em; margin: 0; color: #fff; }
-.rc-client .serif { display: block; font-weight: 500; color: #f0ded2; letter-spacing: -0.01em; margin-top: 4px; }
-.rc-rule { width: 54px; height: 3px; background: var(--rpt-accent-bright); margin: 26px 0 0; border: 0; }
-.rc-foot { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 16px; font-size: 12.5px; color: #c9cbcf; }
-.rc-foot .label { color: #94979e; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 5px; }
-.rc-foot strong { color: #fff; font-weight: 500; }
-.rc-foot a { color: var(--rpt-accent-bright); text-decoration: none; }
+.rc-top, .rc-foot { display: flex; justify-content: space-between; gap: 24px; }
+.rc-top { align-items: center; }
+.rc-logo { width: 200px; }
+/* Mars, one tick per Mars radius, Phobos and Deimos, drawn to scale. Each
+   label sits under the body it names: Phobos is 46.6% along the line. */
+.rc-scale { margin-block: auto; }
+.rc-scale img { width: 100%; }
+.rc-scale-labels { position: relative; display: flex; justify-content: space-between; margin-top: 14px; }
+.rc-scale-labels > :nth-child(2) { position: absolute; left: 46.6%; transform: translateX(-50%); text-align: center; }
+.rc-scale-labels > :nth-child(3) { text-align: right; }
+.rc-client { font-size: 64px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; overflow-wrap: break-word; text-wrap: balance; }
+.rc-period { margin-top: 18px; font-family: var(--rpt-mono); font-size: 17px; }
+.rc-foot { align-items: flex-end; margin-top: 22mm; padding-top: 18px; border-top: 1px solid var(--rpt-line); font-size: 14px; }
+.rc-foot .rpt-label { margin-bottom: 4px; }
 
-/* Light body */
-.report-body { padding: 20mm 24mm 18mm; }
-.rb-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--rpt-line); margin-bottom: 28px; }
-.rb-head .wm { display: flex; align-items: center; gap: 9px; }
-.rb-head .pg { font-size: 11px; color: var(--rpt-faint); letter-spacing: 0.04em; }
-.report h2.rb-sec { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--rpt-accent); margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
-.report h2.rb-sec::after { content: ""; flex: 1; height: 1px; background: var(--rpt-line); }
-.rb-kpis { display: grid; grid-template-columns: repeat(3, 1fr); }
-.rb-kpi { padding: 4px 22px 4px 0; }
-.rb-kpi + .rb-kpi { border-left: 1px solid var(--rpt-line); padding-left: 22px; }
-.rb-kpi .n { font-size: 38px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
-.rb-kpi .u { font-size: 12px; color: var(--rpt-soft); margin-top: 7px; }
-.rb-delta { font-size: 11.5px; margin-top: 6px; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 5px; color: var(--rpt-soft); }
-.rb-delta.up { color: var(--rpt-accent); }
-.rb-lead { font-size: 13px; color: var(--rpt-soft); line-height: 1.55; margin: 0 0 14px; max-width: 64ch; }
-/* Growth: the engagement-long before→after story. Big "from → to" numbers,
-   the baseline muted so "now" reads as the result, with the delta chip reused. */
+/* The inside pages: bone paper on screen, white paper in print. */
+@page report {
+  margin: 18mm 20mm 20mm;
+  @bottom-left {
+    content: "deimos.agency";
+    font: 7.5pt var(--font-jetbrains-mono), monospace;
+    color: #6a6152;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 7.5pt var(--font-jetbrains-mono), monospace;
+    color: #6a6152;
+  }
+}
+.report-body { page: report; padding: 20mm; background: var(--rpt-bone); }
+.rb-head { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--rpt-ink); }
+.rb-head .rpt-label { text-align: right; }
+.rb-logo { width: 148px; }
+.report-body section { margin-top: 34px; }
+.report-body h2 { margin-bottom: 12px; font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -0.015em; }
+.rb-lead { font-size: 14px; line-height: 1.5; color: var(--rpt-muted); }
+.rb-lead + * { margin-top: 14px; }
+.rb-note { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--rpt-muted); }
+.rb-delta { display: inline-flex; align-items: center; gap: 5px; font-family: var(--rpt-mono); font-size: 12px; }
+
+.rb-kpis { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; }
+.rb-kpi + .rb-kpi { border-left: 1px solid var(--rpt-line); padding-left: 24px; }
+.rb-kpi .n { font-family: var(--rpt-mono); font-size: 36px; font-weight: 500; line-height: 1; letter-spacing: -0.05em; }
+.rb-kpi .rpt-label { margin-top: 10px; }
+.rb-kpi .rb-delta { margin-top: 8px; }
+
+/* Progress: "from → to", the baseline muted so "now" reads as the result. */
 .rb-growth { border-top: 1px solid var(--rpt-line); }
-.rb-growth-row { display: flex; align-items: baseline; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--rpt-line); }
-.rb-growth-row .lbl { flex: 0 0 auto; width: 132px; font-size: 12px; letter-spacing: 0.01em; color: var(--rpt-soft); }
-.rb-growth-row .val { flex: 1; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.rb-growth-row .val .from { color: var(--rpt-faint); font-weight: 600; }
-.rb-growth-row .val .arw { color: var(--rpt-faint); font-weight: 400; margin: 0 9px; }
-.rb-growth-row .chg { flex: 0 0 auto; align-self: center; }
-.rb-pos { display: inline-block; min-width: 30px; text-align: center; padding: 2px 8px; border-radius: 4px; background: var(--rpt-cream); color: var(--rpt-accent); font-weight: 600; font-variant-numeric: tabular-nums; }
-.rb-foot { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--rpt-line); display: flex; justify-content: space-between; font-size: 11px; color: var(--rpt-faint); }
-.rb-foot a { color: var(--rpt-accent); text-decoration: none; }
+.rb-growth-row { display: flex; align-items: center; gap: 18px; padding: 11px 0; border-bottom: 1px solid var(--rpt-line); }
+.rb-growth-row .rpt-label { width: 170px; }
+.rb-growth-row .val { flex: 1; display: flex; align-items: center; gap: 12px; font-family: var(--rpt-mono); font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -0.03em; }
+.rb-growth-row .from, .rb-growth-row svg { color: var(--rpt-muted); font-weight: 400; }
 
-/* Phone screens. Everything above is sized for an A4 sheet -- 24mm gutters,
-   three KPI columns, a fixed growth label -- which leaves ~210px of content on
-   a phone and pushes the numbers off the right edge. `screen` only, so the
-   PDF keeps its paper layout untouched. */
+/* The plot stretches to the column. Its labels are HTML, so they stay
+   readable when a phone squeezes it. */
+.rb-chart { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; row-gap: 6px; margin-top: 22px; }
+.rb-chart svg { grid-area: 1 / 2 / 2 / 4; width: 100%; height: 148px; overflow: visible; }
+.rb-chart .max { grid-area: 1 / 1; margin-top: -8px; }
+.rb-chart .zero { grid-area: 1 / 1; align-self: end; text-align: right; }
+.rb-chart .from { grid-area: 2 / 2; }
+.rb-chart .to { grid-area: 2 / 3; }
+
+.rb-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.3; }
+.rb-table th { padding: 0 0 8px 20px; border-bottom: 1px solid var(--rpt-ink); text-align: left; vertical-align: bottom; }
+.rb-table td { padding: 6px 0 6px 20px; border-bottom: 1px solid var(--rpt-line); vertical-align: baseline; }
+.rb-table :is(th, td):first-child { padding-left: 0; }
+.rb-table .num { text-align: right; }
+.rb-table td.num { font-family: var(--rpt-mono); font-size: 13px; white-space: nowrap; }
+
+.rb-moves { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; font-size: 14px; line-height: 1.5; }
+.rb-moves dt { font-weight: 500; }
+.rb-moves dd { color: var(--rpt-muted); }
+
+.rb-foot { display: flex; justify-content: space-between; gap: 24px; margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--rpt-ink); }
+
+@media screen {
+  /* The brand's black around the sheet, in light and dark mode alike. */
+  body:has(> .report) { background: #000; }
+}
+
+/* Phone screens. Everything above is sized for an A4 sheet, which leaves too
+   little of a phone for the numbers. `screen` only, so the PDF keeps its
+   paper layout untouched. */
 @media screen and (max-width: 640px) {
   .report-cover { min-height: 100svh; padding: 28px 20px 24px; }
-  .rc-mid { padding: 40px 0; }
-  .rc-client { font-size: 40px; }
-  .rc-foot { flex-wrap: wrap; gap: 12px; }
+  .rc-logo { width: 150px; }
+  .rc-scale { padding-block: 48px; }
+  .rc-scale .rpt-label { font-size: 9px; letter-spacing: 0.06em; }
+  .rc-client { font-size: 42px; }
+  .rc-period { font-size: 14px; }
+  .rc-foot { flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 
   .report-body { padding: 28px 20px 24px; }
-  .rb-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .rb-head { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .rb-head .rpt-label { text-align: left; }
 
   /* KPIs stack as rows: number left, unit and delta beside it. The subgrid
      shares one number column across rows so the units line up. */
-  .rb-kpis { grid-template-columns: max-content 1fr; column-gap: 14px; }
+  .rb-kpis { grid-template-columns: max-content 1fr; column-gap: 16px; }
   .rb-kpi { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 12px 0; }
-  .rb-kpi .rb-delta { grid-column: 2; }
   .rb-kpi + .rb-kpi { border-left: 0; padding-left: 0; border-top: 1px solid var(--rpt-line); }
   .rb-kpi .n { font-size: 32px; }
-  .rb-kpi .u, .rb-kpi .rb-delta { margin-top: 0; }
+  .rb-kpi .rpt-label, .rb-kpi .rb-delta { margin-top: 0; }
+  .rb-kpi .rb-delta { grid-column: 2; }
 
   /* Growth: label on its own line, numbers and delta share the next. */
   .rb-growth-row { flex-wrap: wrap; row-gap: 4px; column-gap: 12px; }
-  .rb-growth-row .lbl { width: 100%; }
-  .rb-growth-row .val { font-size: 19px; }
+  .rb-growth-row .rpt-label { width: 100%; }
 
+  .rb-table :is(th, td) { padding-left: 12px; }
+  .rb-table th { letter-spacing: 0.04em; }
   /* Unbroken paths and queries would otherwise force the table wider. */
   .report td { overflow-wrap: anywhere; }
 }
 
 @media print {
-  /* The cover prints full-bleed via @page cover; keep its dark graphics. */
-  .report-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; break-after: page; }
+  .report-cover { break-after: page; }
+  .report-body { padding: 0; background: none; }
+  /* The page footer above carries this on every page. */
+  .rb-foot { display: none; }
 }

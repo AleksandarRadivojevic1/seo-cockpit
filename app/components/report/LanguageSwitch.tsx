@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { REPORT_LANGUAGES, type ReportLanguage } from "../../lib/report/language";
 
 /**
@@ -13,20 +15,20 @@ export default function LanguageSwitch({
   hrefFor: (lang: ReportLanguage) => string;
 }) {
   return (
-    <nav aria-label="Report language" className="flex items-center gap-1 text-sm">
-      {REPORT_LANGUAGES.map((lang) => (
-        <a
-          key={lang}
-          href={hrefFor(lang)}
-          aria-current={lang === current ? "true" : undefined}
-          className={
-            lang === current
-              ? "rounded-md bg-neutral-900 px-2 py-1 text-white"
-              : "rounded-md px-2 py-1 text-neutral-600 hover:bg-neutral-100"
-          }
-        >
-          {lang.toUpperCase()}
-        </a>
+    <nav aria-label="Report language" className="rpt-label flex items-center">
+      {REPORT_LANGUAGES.map((lang, i) => (
+        <Fragment key={lang}>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          <a
+            href={hrefFor(lang)}
+            aria-current={lang === current ? "true" : undefined}
+            className={
+              lang === current ? "p-2 text-white" : "p-2 text-neutral-400 hover:text-white"
+            }
+          >
+            {lang.toUpperCase()}
+          </a>
+        </Fragment>
       ))}
     </nav>
   );

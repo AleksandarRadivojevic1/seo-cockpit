@@ -3,23 +3,19 @@ import type { TrendPointSr } from "../../lib/report/data";
 import { reportFormat } from "../../lib/report/format";
 import { reportStrings, type ReportLanguage } from "../../lib/report/language";
 
-const W = 640;
-const H = 150;
-const PAD_L = 34;
-const PAD_B = 18;
+// Only a coordinate space: the SVG stretches to the column it sits in.
+const W = 600;
+const H = 140;
+const TICK = 8;
 
 /**
- * The client report's impressions line.
+ * The client report's impressions line, on a ruler with one tick per week.
  *
  * A server component by design: no "use client", no hooks, no observers,
- * no animation. The whole SVG is in the initial HTML, so the browser's
+ * no animation. The whole chart is in the initial HTML, so the browser's
  * print snapshot cannot catch it unmounted, mid-animation, or sized to the
  * screen rather than the page — the three failure modes that ruled out
  * reusing the dashboard's visx chart here.
- *
- * Colours are literals rather than theme variables: this element is printed,
- * and the print stylesheet forces a light page regardless of the reader's
- * OS colour scheme.
  */
 export default function ReportChart({
   points,
@@ -28,58 +24,42 @@ export default function ReportChart({
   points: TrendPointSr[];
   lang?: ReportLanguage;
 }) {
-  const { segments, max, ticks } = buildTrendPaths(points, W - PAD_L, H - PAD_B, lang);
+  const { segments, max, ticks } = buildTrendPaths(points, W, H, lang);
   if (segments.length === 0) return null;
 
+  const [first, last] = ticks;
+  const weeks = points.flatMap((_, day) => (day % 7 === 0 ? [(W * day) / (points.length - 1)] : []));
+
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      className="block h-auto w-full"
-      role="img"
-      aria-label={reportStrings(lang).trend}
-    >
-      <g transform={`translate(${PAD_L},0)`}>
-        {[0, 0.5, 1].map((f) => (
-          <line
-            key={f}
-            x1={0}
-            x2={W - PAD_L}
-            y1={(H - PAD_B) * f}
-            y2={(H - PAD_B) * f}
-            stroke="#e3e6ec"
-            strokeWidth={1}
-          />
-        ))}
+    <div className="rb-chart" role="img" aria-label={reportStrings(lang).trend}>
+      <span className="rpt-label max">{reportFormat(lang).int(max)}</span>
+      <span className="rpt-label zero">0</span>
+      <svg viewBox={`0 0 ${W} ${H + TICK}`} preserveAspectRatio="none" fill="none">
+        <g stroke="var(--rpt-line)">
+          <path d={`M0,0H${W}`} vectorEffect="non-scaling-stroke" />
+          <path d={`M0,${H / 2}H${W}`} vectorEffect="non-scaling-stroke" />
+        </g>
+        <path
+          d={`M0,${H}H${W}${weeks.map((x) => `M${x.toFixed(2)},${H}v${TICK}`).join("")}`}
+          stroke="var(--rpt-ink)"
+          vectorEffect="non-scaling-stroke"
+        />
         {segments.map((d) => (
           <path
             key={d}
-            d={d}
-            fill="none"
-            stroke="#1b4f8f"
+            // A lone measured day between two gaps is a bare "M", which draws
+            // nothing; "h0" makes it a dot, so it can't pass for missing data.
+            d={d.includes("L") ? d : `${d}h0`}
+            stroke="var(--rpt-ink)"
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
           />
         ))}
-      </g>
-      <text x={0} y={10} fontSize={10} fill="#8990a0">
-        {reportFormat(lang).int(max)}
-      </text>
-      <text x={0} y={H - PAD_B} fontSize={10} fill="#8990a0">
-        0
-      </text>
-      {ticks.map((t) => (
-        <text
-          key={t.label}
-          x={PAD_L + t.x}
-          y={H - 4}
-          fontSize={10}
-          fill="#8990a0"
-          textAnchor={t.x === 0 ? "start" : "end"}
-        >
-          {t.label}
-        </text>
-      ))}
-    </svg>
+      </svg>
+      <span className="rpt-label from">{first.label}</span>
+      {last && <span className="rpt-label to">{last.label}</span>}
+    </div>
   );
 }

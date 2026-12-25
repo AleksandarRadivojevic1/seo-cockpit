@@ -94,8 +94,8 @@ movement, brand split, top pages, demand you're missing, competition.
 <img src="images/report-en-cover.png" width="400" alt="Report cover in English">
 </p>
 
-The PDF is rendered by Chromium inside the dashboard container, so it looks
-exactly like the page.
+The PDF is the same page, printed by Chromium inside the dashboard container on
+white instead of the screen's paper colour.
 
 ## Add a site (`/sites/add`)
 
