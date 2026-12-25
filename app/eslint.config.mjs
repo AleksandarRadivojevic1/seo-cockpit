@@ -20,12 +20,18 @@ const eslintConfig = defineConfig([
     // the project's 61 findings, which makes `npm run lint` useless as a gate
     // and hides real problems in code we DO own.
     //
-    // The local patches inside this directory are therefore unlinted. They are
-    // guarded instead by tests (tests/line-chart.test.tsx,
-    // tests/area-chart.test.tsx) and by the "re-apply after any shadcn add"
-    // comments each one carries.
+    // The local patches inside this directory are therefore unlinted. Each
+    // carries a LOCAL PATCH comment to re-apply it from; the null-gap one is
+    // also guarded by tests/area-chart.test.tsx.
     "components/charts/**",
   ]),
+  {
+    // useActionState fixes an action's signature at (previous state, form
+    // data), so an action that needs neither still has to accept both.
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
+    },
+  },
 ]);
 
 export default eslintConfig;

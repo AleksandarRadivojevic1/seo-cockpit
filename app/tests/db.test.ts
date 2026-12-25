@@ -10,7 +10,6 @@ import {
   latestRunPerSite,
   latestTotalsDate,
   listSiteConfigs,
-  listSites,
   pageRowsInRange,
   queryPageSnapshot,
   queryRowsInRange,
@@ -135,13 +134,6 @@ afterAll(() => {
   if (fixturePath) {
     fs.rmSync(path.dirname(fixturePath), { recursive: true, force: true });
   }
-});
-
-describe("listSites", () => {
-  it("returns the distinct sites, sorted", () => {
-    const db = getDb(fixturePath);
-    expect(listSites(db)).toEqual([SITE_A, SITE_B].sort());
-  });
 });
 
 describe("queryRowsInRange", () => {

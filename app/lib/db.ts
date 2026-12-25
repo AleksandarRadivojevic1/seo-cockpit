@@ -107,14 +107,6 @@ function requireDbPathFromEnv(): string {
   return envPath;
 }
 
-/** Distinct site values present in totals_daily, sorted ascending. */
-export function listSites(db: Database.Database = getDb()): string[] {
-  const rows = db
-    .prepare<[], { site: string }>("SELECT DISTINCT site FROM totals_daily ORDER BY site")
-    .all();
-  return rows.map((row) => row.site);
-}
-
 /** query_daily rows for a site within an inclusive date range, ordered by date. */
 export function queryRowsInRange(
   site: string,
@@ -213,7 +205,6 @@ export function countryRowsInRange(
     .all(site, start, end);
 }
 
-/** All configured sites' display metadata, ordered by display_name. */
 /** One discovered demand keyword. Every measure is nullable by design. */
 export interface DemandRow {
   keyword: string;
@@ -234,12 +225,7 @@ export interface DemandRow {
  * missing table is "not collected", not an error worth crashing a page over.
  */
 export function demandKeywords(site: string, db: Database.Database = getDb()): DemandRow[] {
-  const exists = db
-    .prepare<[], { n: number }>(
-      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='demand_keywords'"
-    )
-    .get();
-  if (!exists || exists.n === 0) return [];
+  if (!hasTable(db, "demand_keywords")) return [];
 
   return db
     .prepare<[string], DemandRow>(
@@ -290,12 +276,7 @@ export interface SerpCheckRow {
  * database that predates Task 2.5.
  */
 export function serpChecks(site: string, db: Database.Database = getDb()): SerpCheckRow[] {
-  const exists = db
-    .prepare<[], { n: number }>(
-      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='serp_checks'"
-    )
-    .get();
-  if (!exists || exists.n === 0) return [];
+  if (!hasTable(db, "serp_checks")) return [];
 
   const checks = db
     .prepare<[string], Omit<SerpCheckRow, "results">>(
@@ -328,6 +309,17 @@ export function serpChecks(site: string, db: Database.Database = getDb()): SerpC
     ...check,
     results: resultsFor.all(site, check.keyword, check.checkedAt),
   }));
+}
+
+/** Whether the collector has created `table` in this database yet. */
+function hasTable(db: Database.Database, table: string): boolean {
+  return (
+    db
+      .prepare<[string], { name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
+      )
+      .get(table) !== undefined
+  );
 }
 
 /**
@@ -490,12 +482,7 @@ export function queryPageSnapshot(
 ): QueryPageRow[] {
   // A dashboard container may be running against a database written before
   // this feature shipped; a missing table is "not collected", not a crash.
-  const exists = db
-    .prepare<[], { n: number }>(
-      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='query_page_snapshot'",
-    )
-    .get();
-  if (!exists || exists.n === 0) return [];
+  if (!hasTable(db, "query_page_snapshot")) return [];
 
   return db
     .prepare<[string], QueryPageRow>(
@@ -533,16 +520,6 @@ export interface Ga4EventRow {
   eventName: string;
   eventCount: number;
   keyEvents: number;
-}
-
-function hasTable(db: Database.Database, table: string): boolean {
-  return (
-    db
-      .prepare<[string], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
-      )
-      .get(table) !== undefined
-  );
 }
 
 /**

@@ -16,10 +16,9 @@ import { TimeSeriesChartInner } from "../components/charts/time-series-chart-she
  * collapse.
  *
  * This test exists because `shadcn add @bklit/area-chart` OVERWRITES the
- * patched file with upstream's version. That already happened once to
- * `series-path-utils.ts` (silently — the equivalent line-chart test caught
- * it). If this test fails after an install, re-apply the `defined` accessor
- * in `area.tsx`; do not weaken the assertion.
+ * patched file with upstream's version, silently. If this test fails after an
+ * install, re-apply the `defined` accessor in `area.tsx`; do not weaken the
+ * assertion.
  */
 describe("area chart gap rendering", () => {
   function renderAreaPaths(data: Record<string, unknown>[]): string[] {

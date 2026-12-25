@@ -14,8 +14,8 @@ import type { ValidLead } from "./leadValidate";
  * Nothing here contacts anyone. A lead is a record; the message is a draft
  * the operator sends by hand.
  */
-export { CLOSED_STATUSES, LEAD_STATUSES, STATUS_LABEL, type LeadStatus } from "./leadStatus";
-export { isValidDate, validateLeadInput, type LeadErrors, type LeadInput, type ValidLead } from "./leadValidate";
+export { LEAD_STATUSES, STATUS_LABEL, type LeadStatus } from "./leadStatus";
+export { validateLeadInput, type LeadErrors, type LeadInput, type ValidLead } from "./leadValidate";
 import { LEAD_STATUSES, type LeadStatus } from "./leadStatus";
 
 export interface LeadDemoFile {

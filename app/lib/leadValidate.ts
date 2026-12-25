@@ -26,7 +26,7 @@ export interface LeadInput {
 
 export type LeadErrors = Partial<Record<keyof LeadInput | "form", string>>;
 
-export function isValidDate(s: string): boolean {
+function isValidDate(s: string): boolean {
   if (!DATE_PATTERN.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;

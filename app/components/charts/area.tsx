@@ -226,7 +226,7 @@ export function Area({
     [dataKey, yScale]
   );
 
-  // LOCAL PATCH (see line.tsx for the same fix on the line chart).
+  // LOCAL PATCH (pattern-area.tsx carries the same fix).
   //
   // `getY` above returns 0 for a datum with no numeric value, so without a
   // `defined` accessor visx/d3 draw straight through a missing day at the
