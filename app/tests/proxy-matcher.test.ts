@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 // reason.
 import { config as proxyConfig } from "../proxy";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import nextConfig from "../next.config";
 
 describe("proxy matcher", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config: proxyConfig, url });
@@ -19,5 +20,15 @@ describe("proxy matcher", () => {
 
   it("skips Next's static build output", () => {
     expect(matches("/_next/static/chunks/main.js")).toBe(false);
+  });
+
+  it("covers the image optimizer, which decodes files and answers on the public host", () => {
+    expect(matches("/_next/image")).toBe(true);
+  });
+});
+
+describe("image optimizer", () => {
+  it("is off: nothing uses next/image, so the endpoint would only be attack surface", () => {
+    expect(nextConfig.images?.unoptimized).toBe(true);
   });
 });

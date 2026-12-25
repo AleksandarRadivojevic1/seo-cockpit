@@ -22,13 +22,23 @@ const nextConfig: NextConfig = {
   // the compiled binary is left out of .next/standalone and every route 500s
   // with ERR_DLOPEN_FAILED. Every route reads the database, so the include is
   // unconditional.
-  // Demo sites are uploaded through a server action (app/leads/actions.ts),
-  // which is capped at 1 MB by default. 10 MB file limit + form overhead.
-  experimental: { serverActions: { bodySizeLimit: "12mb" } },
-
   outputFileTracingIncludes: {
     "/**/*": ["./node_modules/better-sqlite3/build/Release/*.node"],
   },
+
+  experimental: {
+    // Demo sites are uploaded through a server action (app/leads/actions.ts),
+    // which is capped at 1 MB by default. 10 MB file limit + form overhead.
+    serverActions: { bodySizeLimit: "12mb" },
+    // On by default, `next dev` writes a block into AGENTS.md telling AI agents
+    // to follow whatever upgrade prompt the CLI prints. When to upgrade is
+    // decided by a person.
+    agentUpgrade: false,
+  },
+
+  // Nothing here uses next/image. Turning the optimizer off makes
+  // /_next/image answer 404 instead of decoding files for whoever asks.
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

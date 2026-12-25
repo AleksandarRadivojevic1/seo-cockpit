@@ -143,7 +143,9 @@ export async function renderPdf(url: string): Promise<Buffer> {
   try {
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
-        bin,
+        // The path is only known at runtime. Left to trace it, the build copies
+        // the whole project, tests included, into the production image.
+        /*turbopackIgnore: true*/ bin,
         [
           "--headless",
           "--disable-gpu",

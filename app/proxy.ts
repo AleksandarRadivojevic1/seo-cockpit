@@ -54,5 +54,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except Next's static build output, which holds no data.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Next's own examples also skip _next/image; it stays covered here because
+  // it runs an image decoder on request.
+  matcher: ["/((?!_next/static|favicon.ico).*)"],
 };
