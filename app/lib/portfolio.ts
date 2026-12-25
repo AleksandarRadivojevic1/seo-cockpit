@@ -1,18 +1,17 @@
 import type Database from "better-sqlite3";
 
-import type { CwvRow, SiteConfig } from "./db";
-import { latestCwv, latestTotalsDate, totalsInRange } from "./db";
-import { addDaysUTC, parseISODateUTC, recentVsPrior, windowBounds } from "./analysis/windows";
-import { deriveSignals } from "./analysis/signals";
+import type { SiteConfig } from "./db";
+import { latestTotalsDate, totalsInRange } from "./db";
+import { addDaysUTC, parseISODateUTC, windowBounds } from "./analysis/windows";
 
 export type DataState = "ok" | "collecting" | "zero" | "not-collected";
-export type CwvVerdict = "good" | "needs-work" | "poor" | "none";
 export type FreshnessLevel = "fresh" | "stale" | "broken" | "none";
 
 export interface SiteSummary {
   config: SiteConfig;
   dataState: DataState;
-  clicks: { recent: number; prior: number; deltaPct: number | null };
+  /** `prior` is null when the previous window was never collected. */
+  clicks: { recent: number; prior: number | null; deltaPct: number | null };
   avgPosition: number | null;
   /**
    * Exactly 28 entries, oldest -> newest. A date with a totals_daily row is
@@ -21,13 +20,6 @@ export interface SiteSummary {
    * or a stale collector reads on-screen as a traffic collapse.
    */
   sparkline: (number | null)[];
-  nonBrandCount: number;
-  cwv: {
-    verdict: CwvVerdict;
-    lcp: number | null;
-    inp: number | null;
-    cls: number | null;
-  };
   freshness: {
     latestDate: string | null;
     daysBehind: number | null;
@@ -43,38 +35,12 @@ function daysBetweenUTC(earlier: string, later: string): number {
 
 /**
  * Percentage change from `prior` to `recent` (18.4 means +18.4%), unrounded.
- * Returns null when `prior` is 0 — there is no baseline to compare against.
+ * Returns null when `prior` is 0 or was never collected: there is no baseline
+ * to compare against.
  */
-export function pctDelta(recent: number, prior: number): number | null {
-  if (prior === 0) return null;
+export function pctDelta(recent: number, prior: number | null): number | null {
+  if (prior === null || prior === 0) return null;
   return ((recent - prior) / prior) * 100;
-}
-
-/**
- * Worst Core Web Vitals verdict across whichever of LCP/INP/CLS are present.
- * A null row, or a row where all three metrics are null, is 'none' — never
- * rendered as "poor".
- */
-export function cwvVerdict(row: CwvRow | null): CwvVerdict {
-  if (!row) return "none";
-
-  type MeasuredVerdict = "good" | "needs-work" | "poor";
-  const verdicts: MeasuredVerdict[] = [];
-
-  if (row.lcp_p75 != null) {
-    verdicts.push(row.lcp_p75 <= 2500 ? "good" : row.lcp_p75 <= 4000 ? "needs-work" : "poor");
-  }
-  if (row.inp_p75 != null) {
-    verdicts.push(row.inp_p75 <= 200 ? "good" : row.inp_p75 <= 500 ? "needs-work" : "poor");
-  }
-  if (row.cls_p75 != null) {
-    verdicts.push(row.cls_p75 <= 0.1 ? "good" : row.cls_p75 <= 0.25 ? "needs-work" : "poor");
-  }
-
-  if (verdicts.length === 0) return "none";
-
-  const rank: Record<MeasuredVerdict, number> = { good: 0, "needs-work": 1, poor: 2 };
-  return verdicts.reduce((worst, v) => (rank[v] > rank[worst] ? v : worst));
 }
 
 /**
@@ -111,10 +77,8 @@ function buildSparkline(
 }
 
 /**
- * Assembles everything the portfolio overview card needs for one site:
- * click totals + trend, impression-weighted avg position, a 28-day
- * sparkline, non-brand query count, CWV verdict, and freshness — all
- * derived from the already-tested lib/db.ts and lib/analysis/* helpers.
+ * One site's headline facts: click totals and their change, the
+ * impression-weighted average position, a 28-day click series, and freshness.
  */
 export function buildSiteSummary(
   config: SiteConfig,
@@ -143,7 +107,8 @@ export function buildSiteSummary(
           : "ok";
 
   const recentClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
-  const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
+  const priorClicks =
+    priorRows.length > 0 ? priorRows.reduce((sum, r) => sum + r.clicks, 0) : null;
   const deltaPct = dataState === "ok" ? pctDelta(recentClicks, priorClicks) : null;
 
   const avgPosition =
@@ -153,17 +118,6 @@ export function buildSiteSummary(
 
   const sparkline = buildSparkline(recentRows, recentStart, recentEnd);
 
-  const { recent, prior } = recentVsPrior(config.property, asOf, db);
-  const nonBrandCount = deriveSignals(recent, prior, config.brandToken).nonBrandQueries.length;
-
-  const cwvRow = latestCwv(config.property, db);
-  const cwv = {
-    verdict: cwvVerdict(cwvRow),
-    lcp: cwvRow?.lcp_p75 ?? null,
-    inp: cwvRow?.inp_p75 ?? null,
-    cls: cwvRow?.cls_p75 ?? null,
-  };
-
   const latestDate = latestTotalsDate(config.property, db);
 
   return {
@@ -172,8 +126,6 @@ export function buildSiteSummary(
     clicks: { recent: recentClicks, prior: priorClicks, deltaPct },
     avgPosition,
     sparkline,
-    nonBrandCount,
-    cwv,
     freshness: freshness(latestDate, asOf),
   };
 }

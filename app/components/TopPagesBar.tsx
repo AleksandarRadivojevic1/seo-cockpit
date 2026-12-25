@@ -4,8 +4,11 @@ import EmptyState from "./EmptyState";
 import { BarChart } from "./charts/bar-chart";
 import { Bar } from "./charts/bar";
 import { BarYAxis } from "./charts/bar-y-axis";
+import { chartCssVars } from "./charts/chart-context";
 import { ChartTooltip } from "./charts/tooltip";
 import type { PageTotal } from "../lib/analysis/breakdown";
+import { tooltipRows } from "../lib/chartTooltip";
+import { displayPath } from "../lib/displayPath";
 import type { SiteSummary } from "../lib/portfolio";
 
 interface TopPagesBarProps {
@@ -14,24 +17,13 @@ interface TopPagesBarProps {
 }
 
 const BAR_FILL = "oklch(0.74 0.15 165)";
+const TOOLTIP_ROWS = tooltipRows([
+  { key: "impressions", label: "Impressions", color: BAR_FILL },
+  { key: "clicks", label: "Clicks", color: chartCssVars.lineSecondary },
+]);
 
 /** Row height per bar, so the chart grows with the number of pages. */
 const ROW_HEIGHT = 34;
-
-/**
- * Strips the origin so the list reads as paths. The homepage collapses to
- * "/" rather than rendering as an empty string.
- */
-export function displayPath(url: string): string {
-  try {
-    const { pathname, search } = new URL(url);
-    return `${pathname}${search}` || "/";
-  } catch {
-    // page_daily stores whatever GSC returned; if it isn't a parseable URL,
-    // showing it verbatim beats hiding the row.
-    return url;
-  }
-}
 
 /**
  * Top pages by impressions, on Bklit's bar chart.
@@ -81,7 +73,7 @@ export default function TopPagesBar({ pages, dataState }: TopPagesBarProps) {
             value axis earns little here anyway — bar length plus the
             tooltip already carry it, and the paths are the content. */}
         <BarYAxis />
-        <ChartTooltip />
+        <ChartTooltip rows={TOOLTIP_ROWS} />
         <Bar dataKey="impressions" fill={BAR_FILL} />
       </BarChart>
     </div>

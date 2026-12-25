@@ -5,6 +5,7 @@ import EmptyState from "../components/EmptyState";
 import HealthPanel from "../components/HealthPanel";
 import KpiRow from "../components/KpiRow";
 import OpportunityList from "../components/OpportunityList";
+import Panel from "../components/Panel";
 import PendingSites from "../components/PendingSites";
 import RunNowButton from "../components/RunNowButton";
 import PortfolioTrend from "../components/PortfolioTrend";
@@ -12,7 +13,12 @@ import type { PortfolioPoint } from "../components/PortfolioTrend";
 import SiteStrip from "../components/SiteStrip";
 import UserSitesFileNotice from "../components/UserSitesFileNotice";
 import { deriveSignals } from "../lib/analysis/signals";
-import { addDaysUTC, recentVsPrior, windowBounds } from "../lib/analysis/windows";
+import {
+  addDaysUTC,
+  formatISODateUTC,
+  recentVsPrior,
+  windowBounds,
+} from "../lib/analysis/windows";
 import { latestRunPerSite, listSiteConfigs, totalsInRange } from "../lib/db";
 import { buildCollectorHealth } from "../lib/health";
 import { mergeDailySeries, portfolioTotals, rankOpportunities } from "../lib/overview";
@@ -23,14 +29,11 @@ import { loadUserSites, userSitesFileError } from "../lib/userSites";
 /** Highest-upside queries listed on the overview. */
 const OPPORTUNITY_LIMIT = 6;
 
-/** Current UTC date as "YYYY-MM-DD", matching lib/analysis/windows.ts. */
-function todayUTC(): string {
-  const now = new Date();
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(now.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
+const NAV = [
+  { href: "/leads", label: "Leads" },
+  { href: "/sites/links", label: "Share links" },
+  { href: "/sites/add", label: "Add site" },
+];
 
 /** Most recent totals_daily date across every site, or null if none have data yet. */
 function latestCollectedDate(latestDates: (string | null)[]): string | null {
@@ -62,14 +65,13 @@ function scheduleConfig() {
  *
  * Ordered to answer two questions before anything else: how is the
  * portfolio doing, and what should be worked on next. Per-site detail lives
- * on /site/<slug>, so this page carries a compact strip rather than
- * restating those numbers in full cards.
+ * on /site/<slug>.
  */
 export default async function Home() {
   await connection();
 
-  const asOf = todayUTC();
   const now = new Date();
+  const asOf = formatISODateUTC(now);
   const configs = listSiteConfigs();
   const summaries = configs.map((config) => buildSiteSummary(config, asOf));
   const lastCollected = latestCollectedDate(summaries.map((s) => s.freshness.latestDate));
@@ -129,35 +131,32 @@ export default async function Home() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">SEO Cockpit</h1>
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            {lastCollected ? `Last collected ${lastCollected}` : "No data collected yet"}
-          </p>
-          <RunNowButton />
-          <Link
-            href="/sites/add"
-            className="text-sm text-primary underline-offset-4 hover:underline"
-          >
-            Add site
-          </Link>
-          <Link
-            href="/sites/links"
-            className="text-sm text-primary underline-offset-4 hover:underline"
-          >
-            Share links
-          </Link>
-          <Link
-            href="/leads"
-            className="text-sm text-primary underline-offset-4 hover:underline"
-          >
-            Leads
-          </Link>
-        </div>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <h1 className="text-xl font-semibold text-foreground">SEO Cockpit</h1>
+        <nav className="flex items-center gap-4 text-sm">
+          {NAV.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
       </header>
 
       <UserSitesFileNotice message={userSitesNotice} />
+
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted-foreground">
+            {lastCollected ? `Search data through ${lastCollected}` : "No data collected yet"}
+          </p>
+          {summaries.length > 0 ? <HealthPanel health={health} now={now} /> : null}
+        </div>
+        <RunNowButton />
+      </div>
 
       {summaries.length === 0 ? (
         hasAwaiting ? (
@@ -176,32 +175,24 @@ export default async function Home() {
             totalImpressions={totalImpressions}
           />
 
-          <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
-            <h2 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              Portfolio clicks / 28d
-            </h2>
-            <PortfolioTrend data={trend} />
-          </section>
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
-              <h2 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Top opportunities
-              </h2>
-              <OpportunityList entries={opportunities} />
-            </section>
-
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+            <Panel title="Clicks, last 28 days" className="lg:col-span-2">
+              <PortfolioTrend data={trend} />
+            </Panel>
             <div className="flex flex-col gap-4">
-              <HealthPanel health={health} now={now} />
-              <section className="flex flex-col gap-2">
-                <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  Sites
-                </h2>
+              <Panel title="Sites">
                 <SiteStrip summaries={summaries} />
-              </section>
+              </Panel>
               <PendingSites entries={classifiedUserSites} />
             </div>
           </div>
+
+          <Panel
+            title="Top opportunities"
+            hint="Queries with the most remaining upside, across every site."
+          >
+            <OpportunityList entries={opportunities} />
+          </Panel>
         </>
       )}
     </div>

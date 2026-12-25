@@ -7,11 +7,13 @@ import { ChartTooltip } from "./charts/tooltip";
 import { Grid } from "./charts/grid";
 import { XAxis } from "./charts/x-axis";
 import { YAxis } from "./charts/y-axis";
+import { tooltipRows } from "../lib/chartTooltip";
 
 type Point = { date: string; sessions: number | null };
 
 // Same accent as TrendChart's clicks and the ranked bars.
 const SESSIONS_STROKE = "oklch(0.74 0.15 165)";
+const TOOLTIP_ROWS = tooltipRows([{ key: "sessions", label: "Sessions", color: SESSIONS_STROKE }]);
 
 /**
  * Daily sessions on one axis. A `null` day was never collected and breaks the
@@ -38,7 +40,7 @@ export default function Ga4SessionsChart({ data }: { data: Point[] }) {
         <Grid horizontal />
         <XAxis />
         <YAxis numTicks={4} />
-        <ChartTooltip />
+        <ChartTooltip rows={TOOLTIP_ROWS} />
         <Area
           curve={curveMonotoneX}
           dataKey="sessions"

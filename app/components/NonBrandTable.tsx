@@ -1,4 +1,5 @@
 import EmptyState from "./EmptyState";
+import ShowMoreRows from "./ShowMoreRows";
 import type { SignalEntry } from "../lib/analysis/signals";
 import type { SiteSummary } from "../lib/portfolio";
 
@@ -63,32 +64,36 @@ export default function NonBrandTable({ entries, dataState }: NonBrandTableProps
   const topScore = ranked[0].score;
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[34rem] text-sm">
-        <thead>
-          <tr className="border-b border-border text-xs text-muted-foreground">
-            <th className="py-2 pr-3 text-left font-medium">Query</th>
-            <th className="py-2 px-3 text-right font-medium">Impr</th>
-            <th className="py-2 px-3 text-right font-medium">Pos</th>
-            <th className="py-2 px-3 text-right font-medium">CTR</th>
-            <th className="py-2 pl-3 text-left font-medium">Opportunity</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ranked.map((row) => (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-border text-xs text-muted-foreground">
+          <th className="py-2 pr-3 text-left font-medium">Query</th>
+          <th className="py-2 px-3 text-right font-medium">Impr</th>
+          <th className="py-2 px-3 text-right font-medium">Pos</th>
+          <th className="hidden py-2 px-3 text-right font-medium sm:table-cell">CTR</th>
+          <th className="hidden py-2 pl-3 text-left font-medium sm:table-cell">Opportunity</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ShowMoreRows
+          as="tr"
+          colSpan={5}
+          rows={ranked.map((row) => (
             <tr key={row.query} className="border-b border-border/50 last:border-0">
-              <td className="max-w-[16rem] truncate py-2 pr-3 text-foreground">{row.query}</td>
+              <td className="w-full max-w-0 truncate py-2 pr-3 text-foreground" title={row.query}>
+                {row.query}
+              </td>
               <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
                 {row.impressions}
               </td>
               <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
                 {row.position.toFixed(1)}
               </td>
-              <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
+              <td className="hidden py-2 px-3 text-right tabular-nums text-muted-foreground sm:table-cell">
                 {formatPercent(row.ctr)}
               </td>
-              <td className="py-2 pl-3">
-                <div className="h-1.5 w-full min-w-[6rem] overflow-hidden rounded-full bg-muted">
+              <td className="hidden py-2 pl-3 sm:table-cell">
+                <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-emerald-500 dark:bg-emerald-400"
                     style={{ width: `${topScore > 0 ? (row.score / topScore) * 100 : 0}%` }}
@@ -97,8 +102,8 @@ export default function NonBrandTable({ entries, dataState }: NonBrandTableProps
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
-    </div>
+        />
+      </tbody>
+    </table>
   );
 }

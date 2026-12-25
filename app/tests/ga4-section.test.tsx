@@ -10,11 +10,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import SharedLivePage from "../app/share/[token]/live/page";
 import AnalyticsSection from "../components/AnalyticsSection";
 import { addDaysUTC, formatISODateUTC } from "../lib/analysis/windows";
 import { buildClientAnalytics } from "../lib/clientAnalytics";
 import { createShareLink } from "../lib/shareLinks";
+import { renderAllLiveViews, renderLiveView } from "./helpers/live-page";
 
 const ENV_KEYS = ["SEO_DB_PATH", "SEO_SHARE_LINKS_PATH"] as const;
 const originalEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
@@ -139,9 +139,7 @@ describe("AnalyticsSection (admin)", () => {
 
 describe("client share view", () => {
   it("shows no GA4 section, campaign name or lead source to the client", async () => {
-    const html = renderToStaticMarkup(
-      await SharedLivePage({ params: Promise.resolve({ token }) })
-    );
+    const html = await renderAllLiveViews(token);
     expect(html).toContain("Deimos");
     expect(html).not.toContain("Visitors (GA4)");
     expect(html).not.toContain(CAMPAIGN);
@@ -151,8 +149,7 @@ describe("client share view", () => {
 });
 
 describe("client analytics", () => {
-  const render = async (t: string) =>
-    renderToStaticMarkup(await SharedLivePage({ params: Promise.resolve({ token: t }) }));
+  const render = renderAllLiveViews;
 
   it("is built only for a site with sharing on and GA4 configured", () => {
     expect(buildClientAnalytics(GA4_SITE, asOf)).toBeNull();
@@ -191,6 +188,13 @@ describe("client analytics", () => {
     expect(html).not.toContain(SHARED_CAMPAIGN);
     expect(html).not.toContain("instagram_bio");
     expect(html).not.toContain("Visitors (GA4)");
+  });
+
+  it("offers the Visitors section only on the shared site's link", async () => {
+    expect(await renderLiveView(sharedToken)).toContain("?view=visitors");
+    expect(await renderLiveView(token)).not.toContain("?view=visitors");
+    // Asked for by hand, it opens the overview instead.
+    expect(await renderLiveView(token, "visitors")).toBe(await renderLiveView(token));
   });
 
   it("never shows one site's analytics on another site's link", async () => {

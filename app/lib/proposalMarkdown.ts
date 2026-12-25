@@ -1,5 +1,6 @@
 import { formatMetricValue, metricVerdictFor } from "./cwv-format";
 import type { MetricKey } from "./cwv-format";
+import { displayPath } from "./displayPath";
 import type { SignalEntry } from "./analysis/signals";
 import type { CwvRow } from "./db";
 import type { ReportData } from "./report/data";
@@ -37,15 +38,6 @@ const MAX_ROWS = 10;
 
 function pct(value: number, total: number): string {
   return total > 0 ? `${Math.round((value / total) * 100)}%` : "0%";
-}
-
-function path(url: string): string {
-  try {
-    const { pathname, search } = new URL(url);
-    return `${pathname}${search}` || "/";
-  } catch {
-    return url;
-  }
 }
 
 /**
@@ -173,7 +165,7 @@ export function toProposalMarkdown(input: ProposalInput): string {
     lines.push("| Page | Clicks | Impressions | Position |", "| --- | --- | --- | --- |");
     for (const page of input.topPages.slice(0, MAX_ROWS)) {
       lines.push(
-        `| ${path(page.page)} | ${page.clicks} | ${page.impressions} | ${page.position.toFixed(1)} |`
+        `| ${displayPath(page.page)} | ${page.clicks} | ${page.impressions} | ${page.position.toFixed(1)} |`
       );
     }
   }

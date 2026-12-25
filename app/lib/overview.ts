@@ -2,7 +2,12 @@ import type { SignalEntry } from "./analysis/signals";
 import type { SiteSummary } from "./portfolio";
 
 export interface PortfolioTotals {
-  clicks: { recent: number; prior: number; deltaPct: number | null };
+  /**
+   * `prior` is null when no site has a previous period. Compare it with
+   * `comparable`, the recent clicks of only the sites that do have one:
+   * against `recent`, a site added this month would count as growth.
+   */
+  clicks: { recent: number; comparable: number; prior: number | null };
   siteCount: number;
   /** Sites currently contributing any recent-window clicks or impressions. */
   activeSiteCount: number;
@@ -49,19 +54,19 @@ export function mergeDailySeries(seriesPerSite: (number | null)[][]): (number | 
   return merged;
 }
 
-/** Percentage change from `prior` to `recent`; null when there is no baseline. */
-function deltaPct(recent: number, prior: number): number | null {
-  if (prior === 0) return null;
-  return ((recent - prior) / prior) * 100;
-}
-
 /** Portfolio-wide click totals and how many sites are actually producing. */
 export function portfolioTotals(summaries: SiteSummary[]): PortfolioTotals {
-  const recent = summaries.reduce((sum, s) => sum + s.clicks.recent, 0);
-  const prior = summaries.reduce((sum, s) => sum + s.clicks.prior, 0);
+  const recentClicks = (sites: SiteSummary[]) =>
+    sites.reduce((sum, s) => sum + s.clicks.recent, 0);
+  const withPrior = summaries.filter((s) => s.clicks.prior !== null);
 
   return {
-    clicks: { recent, prior, deltaPct: deltaPct(recent, prior) },
+    clicks: {
+      recent: recentClicks(summaries),
+      comparable: recentClicks(withPrior),
+      prior:
+        withPrior.length > 0 ? withPrior.reduce((sum, s) => sum + (s.clicks.prior ?? 0), 0) : null,
+    },
     siteCount: summaries.length,
     // 'ok' and 'collecting' both mean the site returned data this window;
     // 'zero' and 'not-collected' do not, and are different from each other

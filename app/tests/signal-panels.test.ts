@@ -175,6 +175,40 @@ describe("SignalList", () => {
     expect(html).not.toContain("NaN");
   });
 
+  it("shows a declining query's own reason: lost impressions, or lost position", () => {
+    const html = render(
+      createElement(SignalList, {
+        title: "Declining",
+        entries: [
+          entry({ query: "fewer searches", impressionsDelta: -18, positionDelta: 2 }),
+          entry({ query: "worse rank", impressionsDelta: 1, positionDelta: -34.5 }),
+        ],
+        metric: "decline",
+        emptyMessage: "No declining queries",
+      })
+    );
+
+    expect(html).toContain("−18 impr");
+    expect(html).toContain("−34.5 spots");
+    expect(html).not.toContain("+1");
+  });
+
+  it("keeps the order it is given, which is each signal's own ranking", () => {
+    const html = render(
+      createElement(SignalList, {
+        title: "Declining",
+        entries: [
+          entry({ query: "worst", impressionsDelta: -3, positionDelta: -20 }),
+          entry({ query: "milder", impressionsDelta: 9, positionDelta: -4 }),
+        ],
+        metric: "decline",
+        emptyMessage: "No declining queries",
+      })
+    );
+
+    expect(html.indexOf("worst")).toBeLessThan(html.indexOf("milder"));
+  });
+
   it("caps the visible rows and says how many more there are", () => {
     const entries = Array.from({ length: 14 }, (_, i) =>
       entry({ query: `query-${i}`, impressionsDelta: 100 - i })

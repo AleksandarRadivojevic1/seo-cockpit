@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
-import * as dashboard from "../components/SiteDashboard";
-
 describe("SiteDashboard", () => {
-  it("exports the component and the two helpers the page re-exports", () => {
-    expect(typeof dashboard.default).toBe("function");
-    expect(typeof dashboard.buildTrendSeries).toBe("function");
-    expect(typeof dashboard.formatNonBrandDelta).toBe("function");
-  });
+  // The client live view renders these files; a link written inside one would
+  // reach the client. Admin links are passed in by the admin page, and the
+  // section tabs (SiteViewTabs) stay under the page's own path.
+  const files = [
+    "components/SiteDashboard.tsx",
+    ...fs
+      .readdirSync(path.join(process.cwd(), "components/site"))
+      .map((name) => `components/site/${name}`),
+  ];
 
-  it("renders no navigation of its own: every link arrives through a slot", () => {
-    // The client live view renders this component; a link written inside it
-    // would reach the client. Admin links are passed in by the admin page.
-    const source = fs.readFileSync(path.join(process.cwd(), "components/SiteDashboard.tsx"), "utf-8");
+  it.each(files)("%s writes no link of its own", (file) => {
+    const source = fs.readFileSync(path.join(process.cwd(), file), "utf-8");
     expect(source).not.toMatch(/<Link\b/);
     expect(source).not.toMatch(/\bhref=/);
     expect(source).not.toMatch(/from "next\/link"/);

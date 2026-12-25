@@ -11,4 +11,11 @@ describe("ShareLinkForm", () => {
     expect(html).toContain('name="label"');
     expect(html).toContain("Create link");
   });
+
+  it("stays closed until its button is pressed", () => {
+    const html = renderToStaticMarkup(<ShareLinkForm slug="optika-cajs" />);
+    const target = html.match(/popoverTarget="([^"]+)"/i)?.[1];
+    expect(target).toBeTruthy();
+    expect(html).toMatch(new RegExp(`<section[^>]*id="${target}"[^>]*popover="auto"`));
+  });
 });

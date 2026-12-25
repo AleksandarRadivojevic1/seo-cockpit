@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import BackLink from "../../../../components/BackLink";
 import CopyMarkdownButton from "../../../../components/CopyMarkdownButton";
 import { formatISODateUTC } from "../../../../lib/analysis/windows";
 import { latestCwv, siteConfigBySlug } from "../../../../lib/db";
@@ -38,24 +38,7 @@ export default async function ProposalPage({
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
       <div className="flex items-center justify-between gap-3 print:hidden">
-        <Link
-          href={`/site/${slug}`}
-          className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <svg
-            aria-hidden="true"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-          Back to {config.displayName}
-        </Link>
+        <BackLink href={`/site/${slug}`}>Back to {config.displayName}</BackLink>
         <CopyMarkdownButton markdown={markdown} />
       </div>
 

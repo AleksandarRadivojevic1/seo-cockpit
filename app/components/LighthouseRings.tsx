@@ -23,17 +23,11 @@ import type { CwvRow } from "../lib/db";
  * labelled in the legend, so identity never rests on colour alone.
  */
 const CATEGORIES = [
-  { key: "performance", label: "Performance", short: "Performance", field: "lh_performance", color: "#059669" },
-  { key: "accessibility", label: "Accessibility", short: "Accessibility", field: "lh_accessibility", color: "#3b82f6" },
-  // "Best Practices" is the only label long enough to crowd its row, so it is
-  // the only one abbreviated. The caption expands BP so the short form never
-  // has to be guessed at.
-  { key: "bestPractices", label: "Best Practices", short: "BP", field: "lh_best_practices", color: "#d97706" },
-  { key: "seo", label: "SEO", short: "SEO", field: "lh_seo", color: "#a855f7" },
+  { key: "performance", label: "Performance", field: "lh_performance", color: "#059669" },
+  { key: "accessibility", label: "Accessibility", field: "lh_accessibility", color: "#3b82f6" },
+  { key: "bestPractices", label: "Best Practices", field: "lh_best_practices", color: "#d97706" },
+  { key: "seo", label: "SEO", field: "lh_seo", color: "#a855f7" },
 ] as const;
-
-/** True when any rendered label is an abbreviation needing expansion. */
-const ABBREVIATED = CATEGORIES.filter((c) => c.short !== c.label);
 
 /** Google's published Lighthouse bands. */
 function scoreVerdict(score: number): "good" | "needs-work" | "poor" {
@@ -88,7 +82,8 @@ interface LighthouseRingsProps {
  * almost none of the information.
  *
  * Reads the SAME snapshot as CwvPanel and never falls back to an older row
- * that happens to have categories; see LighthouseRadar for the full rationale.
+ * that happens to have categories: last week's scores beside today's LCP, with
+ * nothing on screen saying so, are worse than an honest "not measured".
  */
 export default function LighthouseRings({ row }: LighthouseRingsProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -111,8 +106,6 @@ export default function LighthouseRings({ row }: LighthouseRingsProps) {
     return <EmptyState title="Lighthouse categories not measured in the latest run" />;
   }
 
-  // Full labels: the legend has room for them. The centre overlay below uses
-  // the short form instead, because there the label sits beside the score.
   const rings = measured.map((s) => ({
     label: s.label,
     value: s.value as number,
@@ -158,9 +151,10 @@ export default function LighthouseRings({ row }: LighthouseRingsProps) {
               >
                 {Math.round(hovered.value as number)}
               </span>
-              {/* Short form here: the centre is only as wide as the ring hole,
-                  so "Best Practices" wraps into the score. */}
-              <span className="text-[11px] text-muted-foreground">{hovered.short}</span>
+              {/* As wide as the ring hole, so "Best Practices" takes two lines. */}
+              <span className="max-w-16 text-center text-[11px] leading-tight text-muted-foreground">
+                {hovered.label}
+              </span>
             </>
           ) : null}
         </div>
@@ -201,15 +195,8 @@ export default function LighthouseRings({ row }: LighthouseRingsProps) {
       </div>
 
       <p className="text-xs text-muted-foreground/70 sm:col-span-2">
-        {ABBREVIATED.map((c) => `${c.short} = ${c.label}. `).join("")}
-        Ring colour identifies the category; the score is graded good (90+) / needs work (50-89) /
-        poor. Lighthouse lab scores from a single PageSpeed Insights run — not field data, and a lab
-        run varies between measurements.
-        {missing.length > 0
-          ? ` ${missing.map((m) => m.label).join(", ")} ${
-              missing.length === 1 ? "was" : "were"
-            } not returned by this run and ${missing.length === 1 ? "has" : "have"} no ring.`
-          : ""}
+        Good is 90 and above, needs work 50 to 89, poor below that. Lab scores from a single
+        PageSpeed Insights run, so they vary a little between measurements.
       </p>
     </div>
   );

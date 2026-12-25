@@ -1,5 +1,7 @@
 import EmptyState from "./EmptyState";
 import Ga4SessionsChart from "./Ga4SessionsChart";
+import Kpi, { KpiGrid } from "./Kpi";
+import Panel from "./Panel";
 import RankedBars from "./RankedBars";
 import type { RankedBar } from "./RankedBars";
 import {
@@ -20,9 +22,6 @@ import {
 } from "../lib/db";
 import type { Ga4BreakdownRow, SiteConfig } from "../lib/db";
 import { cn } from "../lib/utils";
-
-const PANEL = "rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm";
-const HEADING = "text-xs font-semibold tracking-wide text-muted-foreground uppercase";
 
 function changeColor(c: Change): string {
   if (c.kind === "none") return "text-muted-foreground";
@@ -107,24 +106,14 @@ export default function AnalyticsSection({
   const w = ga4Windows(asOf);
   const latest = latestGa4Date(config.property);
 
-  const header = (
-    <div className="flex items-baseline justify-between gap-2">
-      <h2 className={HEADING}>Visitors (GA4)</h2>
-      <span className="text-xs text-muted-foreground">
-        {latest ? `Data through ${latest}` : "Not collected yet"}
-      </span>
-    </div>
-  );
-
   if (!latest) {
     return (
-      <section className={PANEL}>
-        {header}
+      <Panel title="Visitors (GA4)">
         <EmptyState
           title="Not collected yet"
           description="GA4 is configured for this site; the first collection run backfills 90 days."
         />
-      </section>
+      </Panel>
     );
   }
 
@@ -147,49 +136,39 @@ export default function AnalyticsSection({
 
   return (
     <section className="flex flex-col gap-4">
-      <div className={cn(PANEL, "flex flex-col gap-4")}>
-        {header}
-        <p className="-mt-3 text-xs text-muted-foreground/70">
-          Week {w.recentStart} to {w.recentEnd} against the 7 days before. Ends 2 days back
-          because GA4 is still processing the latest days.
-        </p>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <Panel
+        title="Visitors (GA4)"
+        note={`Data through ${latest}`}
+        hint={`Week ${w.recentStart} to ${w.recentEnd} against the 7 days before. Ends 2 days back because GA4 is still processing the latest days.`}
+      >
+        <KpiGrid>
           {kpis.map((kpi) => (
-            <div key={kpi.label} className="flex flex-col gap-0.5">
-              <span className="text-xs tracking-wide text-muted-foreground uppercase">
-                {kpi.label}
-              </span>
-              <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {kpi.value ?? "—"}
-              </span>
-              <span className={cn("text-xs tabular-nums", changeColor(kpi.change))}>
+            <Kpi key={kpi.label} label={kpi.label} value={kpi.value ?? "—"}>
+              <span className={cn("tabular-nums", changeColor(kpi.change))}>
                 {formatChange(kpi.change, kpi.label === "Engagement rate")}
               </span>
-            </div>
+            </Kpi>
           ))}
-        </div>
+        </KpiGrid>
         <Ga4SessionsChart data={series} />
-      </div>
+      </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className={PANEL}>
-          <h2 className={cn(HEADING, "pb-3")}>Where visits come from, 28 days</h2>
+        <Panel title="Where visits come from, 28 days">
           <RankedBars
             rows={toBars(channels)}
             valueLabel="Sessions"
             emptyTitle="No sessions in 28 days"
           />
-          <div className="pt-4" />
           <BreakdownTable
             rows={campaigns}
             label="Source / medium"
             emptyTitle="No sessions in 28 days"
           />
-        </section>
+        </Panel>
 
         <div className="flex flex-col gap-4">
-          <section className={PANEL}>
-            <h2 className={cn(HEADING, "pb-3")}>Key events, 28 days</h2>
+          <Panel title="Key events, 28 days">
             {keyEvents.length === 0 ? (
               <EmptyState
                 title="No key events in 28 days"
@@ -207,15 +186,14 @@ export default function AnalyticsSection({
                 </tbody>
               </table>
             )}
-          </section>
-          <section className={PANEL}>
-            <h2 className={cn(HEADING, "pb-3")}>Landing pages, 28 days</h2>
+          </Panel>
+          <Panel title="Landing pages, 28 days">
             <RankedBars
               rows={toBars(pages)}
               valueLabel="Sessions"
               emptyTitle="No sessions in 28 days"
             />
-          </section>
+          </Panel>
         </div>
       </div>
     </section>

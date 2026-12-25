@@ -28,26 +28,19 @@ const DATA_STATE_NOTE: Record<SiteSummary["dataState"], string | null> = {
 };
 
 /**
- * Compact per-site row: enough to see which site needs attention and click
- * through, without repeating the detail the per-site page already owns.
- *
- * Replaces the full cards on the overview. With the portfolio KPIs, trend
- * and cross-site opportunities above it, three large cards restating the
- * same numbers pushed the actual answers below the fold.
+ * One row per site: enough to see which needs attention and click through,
+ * without repeating the detail the per-site page already owns.
  */
 export default function SiteStrip({ summaries }: SiteStripProps) {
   return (
-    // Single column: this sits in a half-width sidebar next to the
-    // opportunity list, where multi-column truncated site names to
-    // "Optika C…" and stopped being scannable.
-    <ul className="flex flex-col gap-2">
+    <ul className="-mx-2 flex flex-col">
       {summaries.map((summary) => {
         const note = DATA_STATE_NOTE[summary.dataState];
         return (
-          <li key={summary.config.slug}>
+          <li key={summary.config.slug} className="border-b border-border/50 last:border-0">
             <Link
               href={`/site/${summary.config.slug}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-card-foreground transition-colors hover:bg-muted/50"
+              className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/50"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <span

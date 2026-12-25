@@ -6,6 +6,7 @@ import { Button } from "./ui/button";
 import { createShareLinkAction, type ShareLinkState } from "../app/sites/actions";
 
 const INITIAL: ShareLinkState = { url: null, error: null };
+const POPOVER_ID = "share-link";
 
 const inputClass =
   "h-8 rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -50,36 +51,52 @@ function NewLink({ url }: { url: string }) {
 }
 
 /**
- * Creates a client share link for this site. Admin only: rendered by the
- * admin site page, never by the client's live view.
+ * Creates a client share link for this site, in a popover behind a button.
+ * Admin only: rendered by the admin site page, never by the client's live view.
  */
-export default function ShareLinkForm({ slug }: { slug: string }) {
+export default function ShareLinkForm({
+  slug,
+  buttonClassName,
+}: {
+  slug: string;
+  buttonClassName?: string;
+}) {
   const [state, formAction, pending] = useActionState(createShareLinkAction, INITIAL);
 
   return (
-    <section className="rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
-      <h2 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        Share with client
-      </h2>
-      <form action={formAction} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <input type="hidden" name="slug" value={slug} />
-        <input
-          name="label"
-          placeholder="Label, e.g. Optika – owner"
-          maxLength={80}
-          autoComplete="off"
-          className={`${inputClass} flex-1`}
-        />
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Creating…" : "Create link"}
-        </Button>
-      </form>
-      {state.error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {state.error}
-        </p>
-      ) : null}
-      {state.url ? <NewLink key={state.url} url={state.url} /> : null}
-    </section>
+    <>
+      <button type="button" popoverTarget={POPOVER_ID} className={buttonClassName}>
+        Share link
+      </button>
+      <section
+        id={POPOVER_ID}
+        popover="auto"
+        aria-label="Share with client"
+        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg backdrop:bg-black/20"
+      >
+        <h2 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Share with client
+        </h2>
+        <form action={formAction} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input type="hidden" name="slug" value={slug} />
+          <input
+            name="label"
+            placeholder="Label, e.g. Optika – owner"
+            maxLength={80}
+            autoComplete="off"
+            className={`${inputClass} flex-1`}
+          />
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? "Creating…" : "Create link"}
+          </Button>
+        </form>
+        {state.error ? (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            {state.error}
+          </p>
+        ) : null}
+        {state.url ? <NewLink key={state.url} url={state.url} /> : null}
+      </section>
+    </>
   );
 }

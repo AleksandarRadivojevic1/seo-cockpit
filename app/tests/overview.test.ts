@@ -24,8 +24,6 @@ function summary(overrides: Partial<SiteSummary>): SiteSummary {
     clicks: { recent: 0, prior: 0, deltaPct: null },
     avgPosition: null,
     sparkline: [],
-    nonBrandCount: 0,
-    cwv: { verdict: "none", lcp: null, inp: null, cls: null },
     freshness: { latestDate: null, daysBehind: null, level: "none" },
     ...overrides,
   } as SiteSummary;
@@ -59,23 +57,33 @@ describe("mergeDailySeries", () => {
 });
 
 describe("portfolioTotals", () => {
-  it("sums clicks across sites and computes the delta", () => {
+  it("sums clicks across sites for both periods", () => {
     const totals = portfolioTotals([
       summary({ clicks: { recent: 30, prior: 20, deltaPct: 50 } }),
       summary({ clicks: { recent: 10, prior: 20, deltaPct: -50 } }),
     ]);
 
-    expect(totals.clicks.recent).toBe(40);
-    expect(totals.clicks.prior).toBe(40);
-    expect(totals.clicks.deltaPct).toBe(0);
+    expect(totals.clicks).toEqual({ recent: 40, comparable: 40, prior: 40 });
   });
 
-  it("reports a null delta when there is no prior baseline", () => {
+  it("tells a previous period that measured zero from one never collected", () => {
+    const zero = summary({ clicks: { recent: 30, prior: 0, deltaPct: null } });
+    const never = summary({ clicks: { recent: 30, prior: null, deltaPct: null } });
+
+    expect(portfolioTotals([zero]).clicks.prior).toBe(0);
+    expect(portfolioTotals([never]).clicks.prior).toBeNull();
+    expect(portfolioTotals([]).clicks.prior).toBeNull();
+  });
+
+  it("compares only the sites that have a previous period", () => {
+    // A site added this month has no earlier clicks to compare with. Counting
+    // it as 0 before would report its whole traffic as portfolio growth.
     const totals = portfolioTotals([
-      summary({ clicks: { recent: 30, prior: 0, deltaPct: null } }),
+      summary({ clicks: { recent: 30, prior: 30, deltaPct: 0 } }),
+      summary({ clicks: { recent: 500, prior: null, deltaPct: null } }),
     ]);
 
-    expect(totals.clicks.deltaPct).toBeNull();
+    expect(totals.clicks).toEqual({ recent: 530, comparable: 30, prior: 30 });
   });
 
   it("counts sites with no data separately from active ones", () => {

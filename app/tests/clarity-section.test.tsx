@@ -10,7 +10,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import SharedLivePage from "../app/share/[token]/live/page";
 import ClaritySection from "../components/ClaritySection";
 import {
   clarityDays,
@@ -23,6 +22,7 @@ import {
 import { addDaysUTC, formatISODateUTC } from "../lib/analysis/windows";
 import type { ClarityPullRow } from "../lib/db";
 import { createShareLink } from "../lib/shareLinks";
+import { renderAllLiveViews } from "./helpers/live-page";
 
 const ENV_KEYS = ["SEO_DB_PATH", "SEO_SHARE_LINKS_PATH"] as const;
 const originalEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
@@ -31,6 +31,7 @@ const WAITING = "sc-domain:waiting.example";
 const FAILING = "sc-domain:failing.example";
 const PLAIN = "https://plain.example/";
 const QUIET = "sc-domain:quiet.example";
+const SILENT = "sc-domain:silent.example";
 const REFERRER = "private-referrer.example";
 const PAGE = "/sr/secret-landing";
 let dir: string;
@@ -67,6 +68,7 @@ beforeAll(() => {
   site.run(FAILING, "failing", "Failing", "failing", 1);
   site.run(PLAIN, "plain", "Plain", "plain", 0);
   site.run(QUIET, "quiet", "Quiet", "quiet", 1);
+  site.run(SILENT, "silent", "Silent", "silent", 1);
 
   // Pulls today and two days ago; yesterday was missed.
   const today = pullAt(asOf);
@@ -105,6 +107,13 @@ beforeAll(() => {
   );
   db.prepare("INSERT INTO clarity_friction VALUES (?, ?, '', 'rage_click', 0, 0, 0, 0)").run(
     QUIET,
+    today
+  );
+  // The same quiet day, with the per-page pull answered too.
+  call.run(SILENT, today, "totals", 200, null);
+  call.run(SILENT, today, "url", 200, null);
+  db.prepare("INSERT INTO clarity_pull VALUES (?, ?, 0, 0, 0, NULL, NULL, NULL, NULL)").run(
+    SILENT,
     today
   );
   db.close();
@@ -239,11 +248,24 @@ describe("ClaritySection (admin)", () => {
   });
 });
 
+describe("a pull with no sessions", () => {
+  it("says so once, instead of once per empty panel", () => {
+    const html = renderToStaticMarkup(
+      <ClaritySection config={config(SILENT, "silent")} asOf={asOf} />
+    );
+    expect(html.match(/No sessions in this pull/g)?.length).toBe(1);
+    // The other thirteen days had no pull: named as such, not implied zeros.
+    expect(html).toContain(`Not collected: ${addDaysUTC(asOf, -13)}`);
+    expect(html).not.toContain("Sessions per daily pull");
+    expect(html).not.toContain("Pages, last pull");
+    expect(html).not.toContain("None in this pull");
+    expect(html).not.toContain("Not collected yet");
+  });
+});
+
 describe("client share view", () => {
   it("never shows Clarity data to the client", async () => {
-    const html = renderToStaticMarkup(
-      await SharedLivePage({ params: Promise.resolve({ token }) })
-    );
+    const html = await renderAllLiveViews(token);
     expect(html).toContain("Deimos");
     expect(html).not.toContain("Page experience");
     expect(html).not.toContain(REFERRER);

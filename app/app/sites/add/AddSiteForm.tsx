@@ -72,7 +72,7 @@ export default function AddSiteForm() {
           name="displayName"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
-          placeholder="My Agency"
+          placeholder="Example"
           className={inputClass}
         />
       </Field>
@@ -86,7 +86,7 @@ export default function AddSiteForm() {
           name="slug"
           value={slug}
           onChange={(e) => setSlug(e.target.value)}
-          placeholder={displayName ? slugifyPreview(displayName) : "my-agency"}
+          placeholder={displayName ? slugifyPreview(displayName) : "example"}
           className={inputClass}
           autoComplete="off"
         />
@@ -95,13 +95,13 @@ export default function AddSiteForm() {
       <Field
         label="Brand token"
         error={state.errors.brandToken}
-        hint="A word that identifies branded queries (usually the brand name), used to split brand vs non-brand traffic."
+        hint="The word people type when they already know the brand: example for example.com. Not a generic word like agency or shop, which would count strangers' searches as brand and the brand's own as new."
       >
         <input
           name="brandToken"
           value={brandToken}
           onChange={(e) => setBrandToken(e.target.value)}
-          placeholder="agency"
+          placeholder="example"
           className={inputClass}
           autoComplete="off"
         />

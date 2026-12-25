@@ -7,10 +7,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { getDb, siteConfigBySlug } from "../lib/db";
-import type { CwvRow, SiteConfig } from "../lib/db";
-import { buildSiteSummary, cwvVerdict, freshness, pctDelta } from "../lib/portfolio";
+import type { SiteConfig } from "../lib/db";
+import { buildSiteSummary, freshness, pctDelta } from "../lib/portfolio";
 import type { SiteSummary } from "../lib/portfolio";
-import SiteCard from "../components/SiteCard";
+import SiteStrip from "../components/SiteStrip";
 
 describe("pctDelta", () => {
   it("returns a positive percentage for an increase", () => {
@@ -24,68 +24,12 @@ describe("pctDelta", () => {
   it("returns null when prior is 0 (no baseline to compare against)", () => {
     expect(pctDelta(10, 0)).toBeNull();
     expect(pctDelta(0, 0)).toBeNull();
+    expect(pctDelta(10, null)).toBeNull();
   });
 
   it("is unrounded", () => {
     // (110 - 100) / 100 * 100 = 10, but pick a case with a repeating decimal
     expect(pctDelta(100, 3)).toBeCloseTo(((100 - 3) / 3) * 100, 10);
-  });
-});
-
-function cwvRow(overrides: Partial<CwvRow>): CwvRow {
-  return {
-    site: "site-a",
-    url: "https://example.com/",
-    captured_at: "2026-01-01T00:00:00Z",
-    lcp_p75: null,
-    inp_p75: null,
-    cls_p75: null,
-    source: "crux",
-    form_factor: "PHONE",
-    lh_performance: null,
-    lh_accessibility: null,
-    lh_best_practices: null,
-    lh_seo: null,
-    ...overrides,
-  };
-}
-
-describe("cwvVerdict", () => {
-  it("returns null-row as 'none'", () => {
-    expect(cwvVerdict(null)).toBe("none");
-  });
-
-  it("returns 'none' when all three metrics are null", () => {
-    expect(cwvVerdict(cwvRow({}))).toBe("none");
-  });
-
-  it("classifies a good row", () => {
-    expect(cwvVerdict(cwvRow({ lcp_p75: 2000, inp_p75: 150, cls_p75: 0.05 }))).toBe("good");
-  });
-
-  it("classifies a needs-work row", () => {
-    expect(cwvVerdict(cwvRow({ lcp_p75: 3000, inp_p75: 150, cls_p75: 0.05 }))).toBe("needs-work");
-  });
-
-  it("classifies a poor row", () => {
-    expect(cwvVerdict(cwvRow({ lcp_p75: 5000, inp_p75: 150, cls_p75: 0.05 }))).toBe("poor");
-  });
-
-  it("worst metric wins across mixed values", () => {
-    // LCP good, INP needs-work, CLS poor -> overall poor
-    expect(cwvVerdict(cwvRow({ lcp_p75: 2000, inp_p75: 300, cls_p75: 0.3 }))).toBe("poor");
-  });
-
-  it("produces a verdict from a single present metric (LCP only)", () => {
-    expect(cwvVerdict(cwvRow({ lcp_p75: 5000, inp_p75: null, cls_p75: null }))).toBe("poor");
-    expect(cwvVerdict(cwvRow({ lcp_p75: 2000, inp_p75: null, cls_p75: null }))).toBe("good");
-  });
-
-  it("boundary values are inclusive on the good/needs-work/poor cutoffs", () => {
-    expect(cwvVerdict(cwvRow({ lcp_p75: 2500, inp_p75: null, cls_p75: null }))).toBe("good");
-    expect(cwvVerdict(cwvRow({ lcp_p75: 2501, inp_p75: null, cls_p75: null }))).toBe("needs-work");
-    expect(cwvVerdict(cwvRow({ lcp_p75: 4000, inp_p75: null, cls_p75: null }))).toBe("needs-work");
-    expect(cwvVerdict(cwvRow({ lcp_p75: 4001, inp_p75: null, cls_p75: null }))).toBe("poor");
   });
 });
 
@@ -164,11 +108,6 @@ describe("buildSiteSummary", () => {
         site TEXT, date TEXT, page TEXT, clicks INT, impressions INT, ctr REAL, position REAL,
         PRIMARY KEY (site, date, page)
       );
-      CREATE TABLE cwv_snapshots (
-        site TEXT, url TEXT, captured_at TEXT, lcp_p75 REAL, inp_p75 REAL, cls_p75 REAL,
-        source TEXT, form_factor TEXT,
-        lh_performance REAL, lh_accessibility REAL, lh_best_practices REAL, lh_seo REAL
-      );
       CREATE TABLE country_daily (
         site TEXT, date TEXT, country TEXT, clicks INT, impressions INT, ctr REAL, position REAL,
         PRIMARY KEY (site, date, country)
@@ -191,9 +130,6 @@ describe("buildSiteSummary", () => {
     );
     const insertQuery = writeDb.prepare(
       "INSERT INTO query_daily (site, date, query, clicks, impressions, ctr, position) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    );
-    const insertCwv = writeDb.prepare(
-      "INSERT INTO cwv_snapshots (site, url, captured_at, lcp_p75, inp_p75, cls_p75, source, form_factor) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     );
     const insertSite = writeDb.prepare(
       "INSERT INTO sites (property, slug, display_name, brand_token, updated_at) VALUES (?, ?, ?, ?, ?)"
@@ -228,7 +164,6 @@ describe("buildSiteSummary", () => {
     // brand query, so the count proves the brand filter actually runs.
     insertQuery.run(SITE_OK, "2026-01-16", "non-brand query", 1, 20, 0.05, 15);
     insertQuery.run(SITE_OK, "2026-01-16", "oksite reviews", 2, 30, 0.066, 4);
-    insertCwv.run(SITE_OK, "https://ok-site.test/", "2026-02-01T00:00:00Z", 5000, 150, 0.05, "crux", "PHONE");
 
     // SITE_COLLECTING: impressions in the recent window, but nothing at all
     // in the prior window -> dataState 'collecting', deltaPct must be null.
@@ -326,7 +261,8 @@ describe("buildSiteSummary", () => {
   it("sets deltaPct to null for a 'collecting' site even though clicks are non-zero", () => {
     const summary = buildSiteSummary(configFor("collecting-site"), AS_OF, getDb(fixturePath));
     expect(summary.clicks.recent).toBe(5);
-    expect(summary.clicks.prior).toBe(0);
+    // Nothing was collected back then, which is not the same as 0 clicks.
+    expect(summary.clicks.prior).toBeNull();
     expect(summary.clicks.deltaPct).toBeNull();
   });
 
@@ -359,26 +295,6 @@ describe("buildSiteSummary", () => {
     }
   });
 
-  it("wires nonBrandCount from deriveSignals, excluding brand queries", () => {
-    const summary = buildSiteSummary(configFor("ok-site"), AS_OF, getDb(fixturePath));
-    expect(summary.nonBrandCount).toBe(1);
-  });
-
-  it("treats a nonBrandCount of 0 as a valid measurement, not an error", () => {
-    const summary = buildSiteSummary(configFor("collecting-site"), AS_OF, getDb(fixturePath));
-    expect(summary.nonBrandCount).toBe(0);
-  });
-
-  it("wires cwv from the latest cwv_snapshots row", () => {
-    const summary = buildSiteSummary(configFor("ok-site"), AS_OF, getDb(fixturePath));
-    expect(summary.cwv).toEqual({ verdict: "poor", lcp: 5000, inp: 150, cls: 0.05 });
-  });
-
-  it("reports cwv verdict 'none' when there is no cwv_snapshots row", () => {
-    const summary = buildSiteSummary(configFor("collecting-site"), AS_OF, getDb(fixturePath));
-    expect(summary.cwv).toEqual({ verdict: "none", lcp: null, inp: null, cls: null });
-  });
-
   it("derives freshness from latestTotalsDate", () => {
     const summary = buildSiteSummary(configFor("ok-site"), AS_OF, getDb(fixturePath));
     // Latest totals_daily row for SITE_OK is 2026-01-20; asOf is 2026-02-15 -> 26 days behind.
@@ -399,146 +315,40 @@ describe("buildSiteSummary", () => {
   });
 });
 
-describe("SiteCard", () => {
-  const CARD_CONFIG: SiteConfig = {
-    property: "https://example.com/",
-    slug: "example",
-    displayName: "Example",
-    brandToken: "example",
-  };
-
-  function baseSummary(overrides: Partial<SiteSummary> = {}): SiteSummary {
-    return {
-      config: CARD_CONFIG,
-      dataState: "ok",
-      clicks: { recent: 100, prior: 80, deltaPct: 25 },
-      avgPosition: 12.3,
-      sparkline: Array.from({ length: 28 }, (_, i) => i),
-      nonBrandCount: 3,
-      cwv: { verdict: "good", lcp: 2000, inp: 150, cls: 0.05 },
+describe("SiteStrip", () => {
+  function render(dataState: SiteSummary["dataState"], clicks = 0): string {
+    const summary: SiteSummary = {
+      config: {
+        property: "https://example.com/",
+        slug: "example",
+        displayName: "Example",
+        brandToken: "example",
+      },
+      dataState,
+      clicks: { recent: clicks, prior: 0, deltaPct: null },
+      avgPosition: null,
+      sparkline: Array(28).fill(null),
       freshness: { latestDate: "2026-02-14", daysBehind: 1, level: "fresh" },
-      ...overrides,
     };
+    return renderToStaticMarkup(createElement(SiteStrip, { summaries: [summary] }));
   }
 
-  function renderCard(summary: SiteSummary): string {
-    return renderToStaticMarkup(createElement(SiteCard, { summary }));
-  }
-
-  it("shows the delta for an 'ok' site", () => {
-    const html = renderCard(baseSummary());
-    expect(html).toContain("25.0%");
-    expect(html).not.toContain("no comparison yet");
+  it("shows clicks for a site with data, linked to its page", () => {
+    const html = render("ok", 40);
+    expect(html).toContain("40 clicks");
+    expect(html).toContain('href="/site/example"');
   });
 
-  it("shows no delta and shows 'no comparison yet' for a 'collecting' site", () => {
-    const html = renderCard(
-      baseSummary({
-        dataState: "collecting",
-        clicks: { recent: 40, prior: 0, deltaPct: null },
-      })
-    );
-    expect(html).toContain("no comparison yet");
-    expect(html).not.toContain("▲");
-    expect(html).not.toContain("▼");
+  it("still counts clicks while collecting: only the comparison is missing", () => {
+    expect(render("collecting", 7)).toContain("7 clicks");
   });
 
-  it("shows 'No impressions in the last 28 days' and renders no <polyline for a 'zero' site", () => {
-    const html = renderCard(
-      baseSummary({
-        dataState: "zero",
-        clicks: { recent: 0, prior: 0, deltaPct: null },
-        avgPosition: null,
-        // Rows exist (measured zeroes), unlike the 'not-collected' case below.
-        sparkline: Array(28).fill(0),
-        nonBrandCount: 0,
-        cwv: { verdict: "none", lcp: null, inp: null, cls: null },
-      })
-    );
-    expect(html).toContain("No impressions in the last 28 days");
-    expect(html).not.toContain("Not collected yet");
-    expect(html).not.toContain("<polyline");
-  });
-
-  it("shows 'Not collected yet' and renders no <polyline for a 'not-collected' site", () => {
-    const html = renderCard(
-      baseSummary({
-        dataState: "not-collected",
-        clicks: { recent: 0, prior: 0, deltaPct: null },
-        avgPosition: null,
-        sparkline: Array(28).fill(null),
-        nonBrandCount: 0,
-        cwv: { verdict: "none", lcp: null, inp: null, cls: null },
-      })
-    );
-    expect(html).toContain("Not collected yet");
-    expect(html).not.toContain("No impressions in the last 28 days");
-    expect(html).not.toContain("<polyline");
-  });
-
-  it("renders different copy for 'zero' vs 'not-collected' -- they must never look the same", () => {
-    const zeroHtml = renderCard(
-      baseSummary({
-        dataState: "zero",
-        clicks: { recent: 0, prior: 0, deltaPct: null },
-        avgPosition: null,
-        sparkline: Array(28).fill(0),
-        nonBrandCount: 0,
-        cwv: { verdict: "none", lcp: null, inp: null, cls: null },
-      })
-    );
-    const notCollectedHtml = renderCard(
-      baseSummary({
-        dataState: "not-collected",
-        clicks: { recent: 0, prior: 0, deltaPct: null },
-        avgPosition: null,
-        sparkline: Array(28).fill(null),
-        nonBrandCount: 0,
-        cwv: { verdict: "none", lcp: null, inp: null, cls: null },
-      })
-    );
-    expect(zeroHtml).not.toEqual(notCollectedHtml);
-  });
-
-  function countOccurrences(haystack: string, needle: string): number {
-    return haystack.split(needle).length - 1;
-  }
-
-  it("breaks the sparkline into more than one <polyline> around an interior null (a gap, not a bridge)", () => {
-    // Index 14 is a gap between two runs of 14 and 13 real values.
-    const sparkline = Array.from({ length: 28 }, (_, i) => (i === 14 ? null : i + 1));
-    const html = renderCard(baseSummary({ sparkline }));
-    expect(countOccurrences(html, "<polyline")).toBe(2);
-  });
-
-  it("uses the positive/green stroke colour for a rising site's sparkline", () => {
-    const html = renderCard(baseSummary({ clicks: { recent: 120, prior: 80, deltaPct: 50 } }));
-    expect(html).toContain("text-emerald-600");
-    expect(html).not.toContain("text-red-600");
-  });
-
-  it("uses the negative/red stroke colour for a falling site's sparkline", () => {
-    const html = renderCard(baseSummary({ clicks: { recent: 40, prior: 80, deltaPct: -50 } }));
-    expect(html).toContain("text-red-600");
-    expect(html).not.toContain("text-emerald-600");
-  });
-
-  it("renders the 'broken' freshness state for a site 12 days behind", () => {
-    const html = renderCard(
-      baseSummary({
-        freshness: { latestDate: "2026-02-02", daysBehind: 12, level: "broken" },
-      })
-    );
-    expect(html).toContain("Broken");
-  });
-
-  it("renders 'No data' (never a poor/red colour) for a 'none' cwv verdict", () => {
-    const html = renderCard(
-      baseSummary({
-        cwv: { verdict: "none", lcp: null, inp: null, cls: null },
-      })
-    );
-    expect(html).toContain("No data");
-    expect(html).not.toContain("text-red-700");
+  it("says 'no impressions' and 'not collected' differently, and neither as a click count", () => {
+    const zero = render("zero");
+    const notCollected = render("not-collected");
+    expect(zero).toContain("no impressions");
+    expect(notCollected).toContain("not collected");
+    expect(zero).not.toEqual(notCollected);
+    for (const html of [zero, notCollected]) expect(html).not.toContain("0 clicks");
   });
 });

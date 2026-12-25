@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
+import BackLink from "../../components/BackLink";
 import LeadAddForm from "../../components/LeadAddForm";
 import LeadImportForm from "../../components/LeadImportForm";
 import UserSitesFileNotice from "../../components/UserSitesFileNotice";
@@ -35,11 +36,9 @@ export default async function LeadsPage({
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-col gap-1">
-        <Link href="/" className="text-xs text-muted-foreground hover:text-foreground">
-          ← Back to overview
-        </Link>
-        <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Outreach leads</h1>
+      <header className="flex flex-col gap-2">
+        <BackLink href="/">Back to dashboard</BackLink>
+        <h1 className="text-xl font-semibold text-foreground">Outreach leads</h1>
         <p className="text-sm text-muted-foreground">
           Track prospects from first contact to won or lost. Messages are drafts you open in WhatsApp and send
           yourself; nothing is sent from here.
@@ -72,7 +71,7 @@ export default async function LeadsPage({
         <button type="submit" className="text-sm text-primary underline-offset-4 hover:underline">Filter</button>
       </form>
 
-      {rows.length === 0 ? (
+      {notice ? null : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {file.state === "ok" && file.leads.length > 0 ? "No leads match." : "No leads yet."}
         </p>
@@ -80,31 +79,33 @@ export default async function LeadsPage({
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground uppercase">
             <tr>
-              <th className="pb-2 font-medium">Business</th>
-              <th className="pb-2 font-medium">Niche</th>
-              <th className="pb-2 font-medium">Source</th>
-              <th className="pb-2 font-medium">Status</th>
+              <th className="pr-3 pb-2 font-medium">Business</th>
+              <th className="hidden pr-3 pb-2 font-medium sm:table-cell">Niche</th>
+              <th className="hidden pr-3 pb-2 font-medium sm:table-cell">Source</th>
+              <th className="pr-3 pb-2 font-medium">Status</th>
               <th className="pb-2 font-medium">Follow-up</th>
-              <th className="pb-2 font-medium">Demo</th>
+              <th className="hidden pb-2 pl-3 font-medium sm:table-cell">Demo</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(({ lead, followUp }) => (
               <tr key={lead.id} className="border-t border-border">
-                <td className="py-2">
+                <td className="py-2 pr-3">
                   <Link href={`/leads/${lead.id}`} className="font-medium text-primary underline-offset-4 hover:underline">
                     {lead.business}
                   </Link>
                   {lead.contactName ? <span className="text-muted-foreground"> · {lead.contactName}</span> : null}
                 </td>
-                <td className="py-2">{lead.niche || "—"}</td>
-                <td className="py-2">{lead.source || "—"}</td>
-                <td className="py-2">{STATUS_LABEL[lead.status]}</td>
+                <td className="hidden py-2 pr-3 sm:table-cell">{lead.niche || "—"}</td>
+                <td className="hidden py-2 pr-3 sm:table-cell">{lead.source || "—"}</td>
+                <td className="py-2 pr-3">{STATUS_LABEL[lead.status]}</td>
                 <td className={`py-2 tabular-nums ${followUp ? FOLLOW_UP_STYLE[followUp] : ""}`}>
-                  {lead.followUpDate ?? "—"}
+                  <span className="whitespace-nowrap">{lead.followUpDate ?? "—"}</span>
                   {followUp === "overdue" ? " (overdue)" : followUp === "today" ? " (today)" : ""}
                 </td>
-                <td className="py-2">{lead.demoUrl || lead.demoFile ? "Attached" : "—"}</td>
+                <td className="hidden py-2 pl-3 sm:table-cell">
+                  {lead.demoUrl || lead.demoFile ? "Attached" : "—"}
+                </td>
               </tr>
             ))}
           </tbody>

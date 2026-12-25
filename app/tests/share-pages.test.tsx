@@ -18,6 +18,7 @@ import ShareTabs from "../components/ShareTabs";
 import { decideAccess } from "../lib/access";
 import { internalShareReportUrl } from "../lib/report/pdf";
 import { createShareLink, newShareToken } from "../lib/shareLinks";
+import { renderLiveView } from "./helpers/live-page";
 
 const ENV_KEYS = ["SEO_DB_PATH", "SEO_SHARE_LINKS_PATH", "PORT"] as const;
 const originalEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
@@ -32,6 +33,7 @@ beforeAll(() => {
     CREATE TABLE totals_daily (site TEXT, date TEXT, clicks INT, impressions INT, ctr REAL, position REAL, PRIMARY KEY (site, date));
     CREATE TABLE query_daily (site TEXT, date TEXT, query TEXT, clicks INT, impressions INT, ctr REAL, position REAL, PRIMARY KEY (site, date, query));
     CREATE TABLE page_daily (site TEXT, date TEXT, page TEXT, clicks INT, impressions INT, ctr REAL, position REAL, PRIMARY KEY (site, date, page));
+    CREATE TABLE country_daily (site TEXT, date TEXT, country TEXT, clicks INT, impressions INT, ctr REAL, position REAL, PRIMARY KEY (site, date, country));
     CREATE TABLE cwv_snapshots (site TEXT, url TEXT, captured_at TEXT, lcp_p75 REAL, inp_p75 REAL, cls_p75 REAL, source TEXT, form_factor TEXT, lh_performance REAL, lh_accessibility REAL, lh_best_practices REAL, lh_seo REAL);
     CREATE TABLE demand_keywords (site TEXT, keyword TEXT, source TEXT, seed TEXT, suggest_rank INT, rising_pct REAL, rising_label TEXT, top_value REAL, volume INT, first_seen TEXT, last_seen TEXT, PRIMARY KEY (site, keyword, source));
     CREATE TABLE sites (property TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, brand_token TEXT NOT NULL, updated_at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, language TEXT NOT NULL DEFAULT 'sr');
@@ -95,6 +97,15 @@ describe("the client's report page", () => {
 });
 
 describe("the client's live page", () => {
+  it.each(["overview", "search", "opportunities", "visitors", "speed"])(
+    "links nowhere but this share link from its %s section",
+    async (view) => {
+      for (const href of hrefs(await renderLiveView(token, view))) {
+        expect(href).toMatch(new RegExp(`^/share/${token}(/live(\\?view=\\w+)?)?$`));
+      }
+    }
+  );
+
   it("404s an unknown token", async () => {
     await expect(SharedLivePage(props(newShareToken()))).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });

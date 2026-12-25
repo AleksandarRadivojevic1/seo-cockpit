@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import CwvPanel from "../components/CwvPanel";
 import { formatMetricValue, metricVerdict } from "../lib/cwv-format";
-import TopPagesBar, { displayPath } from "../components/TopPagesBar";
+import TopPagesBar from "../components/TopPagesBar";
+import { displayPath } from "../lib/displayPath";
 import BrandRing from "../components/BrandRing";
 import { buildBrandBreakdown } from "../lib/analysis/breakdown";
 import type { CwvRow } from "../lib/db";
@@ -49,6 +50,17 @@ describe("metricVerdict", () => {
     expect(metricVerdict(2500, "lcp")).toBe("good");
     expect(metricVerdict(3001, "lcp")).toBe("needs-work");
     expect(metricVerdict(4966, "lcp")).toBe("poor");
+  });
+
+  it.each([
+    ["lcp", 2500, 2501, 4000, 4001],
+    ["inp", 200, 201, 500, 501],
+    ["cls", 0.1, 0.11, 0.25, 0.26],
+  ] as const)("counts %s's own cutoffs as still inside the better band", (metric, good, over, ok, bad) => {
+    expect(metricVerdict(good, metric)).toBe("good");
+    expect(metricVerdict(over, metric)).toBe("needs-work");
+    expect(metricVerdict(ok, metric)).toBe("needs-work");
+    expect(metricVerdict(bad, metric)).toBe("poor");
   });
 });
 
@@ -112,8 +124,7 @@ describe("TopPagesBar", () => {
   it("sizes its container to the number of pages", () => {
     // Bar geometry moved to Bklit's chart, which measures its parent via
     // ParentSize -- unavailable under renderToStaticMarkup, so the bars
-    // themselves can't be asserted here (same constraint documented in
-    // line-chart.test.tsx; the rendering is verified by screenshot).
+    // themselves can't be asserted here (verified by screenshot instead).
     // What this component still owns is the height, which must grow with
     // the row count or bars change thickness per site.
     const two = renderToStaticMarkup(

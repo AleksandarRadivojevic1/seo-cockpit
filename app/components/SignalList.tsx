@@ -1,18 +1,23 @@
 import EmptyState from "./EmptyState";
+import Panel from "./Panel";
+import ShowMoreRows from "./ShowMoreRows";
+import { RISING_MIN_DELTA } from "../lib/analysis/signals";
 import type { SignalEntry } from "../lib/analysis/signals";
 
-/** Which field of a SignalEntry this list ranks and displays. */
-export type SignalMetric = "impressionsDelta" | "positionDelta" | "impressions";
+/**
+ * Which figure this list shows. "decline" is whichever of the two rules put
+ * the query there: lost impressions, or lost position.
+ */
+export type SignalMetric = "impressionsDelta" | "positionDelta" | "impressions" | "decline";
 
 interface SignalListProps {
   title: string;
   entries: SignalEntry[];
   metric: SignalMetric;
   emptyMessage: string;
+  /** Rows shown before "Show N more". */
+  limit?: number;
 }
-
-/** Rows shown before collapsing into a "+N more" line. */
-const VISIBLE_ROWS = 10;
 
 // U+2212 MINUS SIGN, not a hyphen: it aligns with digits in tabular-nums
 // and reads as arithmetic rather than as a dash in a keyword.
@@ -31,20 +36,15 @@ function signed(value: number): string {
  * would be nonsense — the honest figure is the raw impression count.
  */
 function metricLabel(entry: SignalEntry, metric: SignalMetric): string {
-  if (metric === "impressions") {
-    return `${entry.impressions}`;
-  }
-  if (metric === "positionDelta") {
-    const delta = entry.positionDelta ?? 0;
-    return `${signed(Number(delta.toFixed(1)))} spots`;
-  }
-  return signed(entry.impressionsDelta ?? 0);
-}
+  if (metric === "impressions") return `${entry.impressions} impr`;
 
-function metricValue(entry: SignalEntry, metric: SignalMetric): number {
-  if (metric === "impressions") return entry.impressions;
-  if (metric === "positionDelta") return entry.positionDelta ?? 0;
-  return entry.impressionsDelta ?? 0;
+  const impressionsDelta = entry.impressionsDelta ?? 0;
+  const byPosition =
+    metric === "positionDelta" ||
+    (metric === "decline" && impressionsDelta > -RISING_MIN_DELTA);
+  return byPosition
+    ? `${signed(Number((entry.positionDelta ?? 0).toFixed(1)))} spots`
+    : `${signed(impressionsDelta)} impr`;
 }
 
 /**
@@ -53,49 +53,38 @@ function metricValue(entry: SignalEntry, metric: SignalMetric): number {
  *
  * Deliberately generic over the metric rather than four near-identical
  * components: the only real difference between these lists is which number
- * they rank by and how it reads.
+ * they show and how it reads. Entries arrive ranked (see deriveSignals) and
+ * are not re-sorted here.
  */
-export default function SignalList({ title, entries, metric, emptyMessage }: SignalListProps) {
-  // Sort by absolute magnitude so a declining list leads with the biggest
-  // drop rather than the smallest.
-  const ranked = [...entries].sort(
-    (a, b) => Math.abs(metricValue(b, metric)) - Math.abs(metricValue(a, metric))
-  );
-  const visible = ranked.slice(0, VISIBLE_ROWS);
-  const hidden = ranked.length - visible.length;
-
+export default function SignalList({
+  title,
+  entries,
+  metric,
+  emptyMessage,
+  limit,
+}: SignalListProps) {
   return (
-    <section className="flex flex-col rounded-xl border border-border bg-card p-4 text-card-foreground shadow-sm">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </h2>
-        {entries.length > 0 && (
-          <span className="text-xs tabular-nums text-muted-foreground">{entries.length}</span>
-        )}
-      </div>
-
-      {visible.length === 0 ? (
+    <Panel title={title} note={entries.length > 0 ? entries.length : undefined}>
+      {entries.length === 0 ? (
         <EmptyState title={emptyMessage} />
       ) : (
-        <ul className="mt-2 flex flex-col">
-          {visible.map((row) => (
-            <li
-              key={row.query}
-              className="flex items-baseline justify-between gap-3 border-b border-border/50 py-1.5 text-sm last:border-0"
-            >
-              <span className="min-w-0 truncate text-foreground">{row.query}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {metricLabel(row, metric)}
-              </span>
-            </li>
-          ))}
+        <ul className="flex flex-col">
+          <ShowMoreRows
+            limit={limit}
+            rows={entries.map((row) => (
+              <li
+                key={row.query}
+                className="flex items-baseline justify-between gap-3 border-b border-border/50 py-1.5 text-sm last:border-0"
+              >
+                <span className="min-w-0 truncate text-foreground">{row.query}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {metricLabel(row, metric)}
+                </span>
+              </li>
+            ))}
+          />
         </ul>
       )}
-
-      {hidden > 0 && (
-        <p className="pt-2 text-xs text-muted-foreground">{hidden} more</p>
-      )}
-    </section>
+    </Panel>
   );
 }

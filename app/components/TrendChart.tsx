@@ -8,6 +8,8 @@ import { ChartTooltip } from "./charts/tooltip";
 import { Grid } from "./charts/grid";
 import { XAxis } from "./charts/x-axis";
 import { YAxis } from "./charts/y-axis";
+import type { TrendPoint } from "../lib/analysis/trend";
+import { tooltipRows } from "../lib/chartTooltip";
 
 // Bklit's palette is greyscale by design (globals.css sets --chart-1/--chart-2
 // at chroma 0), so two series drawn from it differ only in lightness and are
@@ -17,23 +19,10 @@ import { YAxis } from "./charts/y-axis";
 const CLICKS_STROKE = "oklch(0.74 0.15 165)";
 const IMPRESSIONS_STROKE = chartCssVars.lineSecondary;
 
-export interface TrendPoint {
-  /** ISO "YYYY-MM-DD". */
-  date: string;
-  /**
-   * `null` means no totals_daily row exists for this date (not collected);
-   * a real 0 means a row exists and measured zero. The two must render
-   * differently -- see the `defined` accessor patched into
-   * charts/line.tsx and charts/series-path-utils.ts, which turns a `null`
-   * entry into a break in the line instead of a drop to the axis.
-   */
-  clicks: number | null;
-  impressions: number | null;
-  // LineChart's data prop is Record<string, unknown>[] (it accepts
-  // arbitrary series shapes); this index signature is just satisfying that
-  // looser vendored type, not an invitation to stash extra fields here.
-  [key: string]: unknown;
-}
+const TOOLTIP_ROWS = tooltipRows([
+  { key: "impressions", label: "Impressions", color: IMPRESSIONS_STROKE },
+  { key: "clicks", label: "Clicks", color: CLICKS_STROKE },
+]);
 
 interface TrendChartProps {
   data: TrendPoint[];
@@ -41,7 +30,7 @@ interface TrendChartProps {
 
 /**
  * Clicks + impressions over the trailing window, built on the vendored
- * Bklit line chart. Impressions render on a secondary y-axis (`yAxisId`)
+ * Bklit area chart. Impressions render on a secondary y-axis (`yAxisId`)
  * since it usually dwarfs clicks by an order of magnitude -- sharing one
  * axis would flatten the clicks line to the baseline.
  */
@@ -95,7 +84,7 @@ export default function TrendChart({ data }: TrendChartProps) {
               with nothing to tell you the scales differ. */}
           <YAxis numTicks={4} />
           <YAxis numTicks={4} orientation="right" yAxisId="right" />
-          <ChartTooltip />
+          <ChartTooltip rows={TOOLTIP_ROWS} />
           {/* curveMonotoneX, never curveNatural: these series are mostly zeros
               with isolated spikes, and a natural spline overshoots between such
               points -- inventing peaks and dipping below zero, which is

@@ -77,31 +77,35 @@ export default function RankedBars({
       </BarChart>
       {/* The same rows as a table for screen readers. The chart draws its
           labels only once it is measured in the browser, so this is also the
-          one copy of the data in the server-rendered HTML. */}
-      <table className="sr-only">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">{valueLabel}</th>
-            {(rows[0].detail ?? []).map((d) => (
-              <th key={d.label} scope="col">
-                {d.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              <td>{row.value}</td>
-              {(row.detail ?? []).map((d) => (
-                <td key={d.label}>{d.value}</td>
+          one copy of the data in the server-rendered HTML. The wrapper hides
+          it: a table ignores the 1px width of sr-only, which made phones
+          scroll sideways. */}
+      <div className="sr-only">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">{valueLabel}</th>
+              {(rows[0].detail ?? []).map((d) => (
+                <th key={d.label} scope="col">
+                  {d.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td>{row.value}</td>
+                {(row.detail ?? []).map((d) => (
+                  <td key={d.label}>{d.value}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

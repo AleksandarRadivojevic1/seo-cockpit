@@ -1,4 +1,5 @@
 import EmptyState from "./EmptyState";
+import ShowMoreRows from "./ShowMoreRows";
 import { cn } from "../lib/utils";
 import type { SerpCheckRow } from "../lib/db";
 import {
@@ -75,7 +76,7 @@ export default function SerpCompetitors({
     return (
       <EmptyState
         title="No SERP checks run yet"
-        description="Run `python -m seocockpit.schedule serp --dry-run` to see what it would cost."
+        description="These are run on request, for a sample of the searches above."
       />
     );
   }
@@ -114,54 +115,58 @@ export default function SerpCompetitors({
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
-        {checks.map((check) => (
-          <div key={check.keyword} className="border-t border-border/60 pt-3 first:border-0 first:pt-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-medium text-foreground">{check.keyword}</span>
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                {check.ourPosition === null ? (
-                  absenceLabel(check)
-                ) : (
-                  <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                    You rank {check.ourPosition}
-                  </span>
-                )}
-                {check.localPack === 1 && (
-                  <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400">
-                    Map pack
-                  </span>
-                )}
-                {check.adsTop != null && check.adsTop > 0 && (
-                  <span className="tabular-nums">
-                    {check.adsTop} ad{check.adsTop === 1 ? "" : "s"} above
-                  </span>
-                )}
-              </span>
-            </div>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
+        <ShowMoreRows
+          as="div"
+          limit={4}
+          rows={checks.map((check) => (
+            <div key={check.keyword} className="min-w-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="text-sm font-medium text-foreground">{check.keyword}</span>
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {check.ourPosition === null ? (
+                    absenceLabel(check)
+                  ) : (
+                    <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                      You rank {check.ourPosition}
+                    </span>
+                  )}
+                  {check.localPack === 1 && (
+                    <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400">
+                      Map pack
+                    </span>
+                  )}
+                  {check.adsTop != null && check.adsTop > 0 && (
+                    <span className="tabular-nums">
+                      {check.adsTop} ad{check.adsTop === 1 ? "" : "s"} above
+                    </span>
+                  )}
+                </span>
+              </div>
 
-            <ol className="flex flex-col gap-0.5 pt-1.5">
-              {topResults(check, resultsPerKeyword).map((result) => {
-                const kind = classifyDomain(result.domain, ownDomain);
-                return (
-                  <li
-                    key={result.position}
-                    className="flex items-center gap-2 text-xs text-muted-foreground"
-                  >
-                    <span className="w-4 shrink-0 text-right tabular-nums">{result.position}</span>
-                    <span className="truncate text-foreground">{result.domain}</span>
-                    <KindTag kind={kind} />
-                    {/* A homepage ranking means authority is winning; a deep
-                        page means content is, which is the beatable case. */}
-                    {!isHomepage(result.url) && (
-                      <span className="text-[10px] whitespace-nowrap">deep page</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        ))}
+              <ol className="flex flex-col gap-0.5 pt-1.5">
+                {topResults(check, resultsPerKeyword).map((result) => {
+                  const kind = classifyDomain(result.domain, ownDomain);
+                  return (
+                    <li
+                      key={result.position}
+                      className="flex items-center gap-2 text-xs text-muted-foreground"
+                    >
+                      <span className="w-4 shrink-0 text-right tabular-nums">{result.position}</span>
+                      <span className="truncate text-foreground">{result.domain}</span>
+                      <KindTag kind={kind} />
+                      {/* A homepage ranking means authority is winning; a deep
+                          page means content is, which is the beatable case. */}
+                      {!isHomepage(result.url) && (
+                        <span className="text-[10px] whitespace-nowrap">deep page</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ))}
+        />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildTrendSeries, formatNonBrandDelta } from "../app/site/[slug]/page";
+import { buildTrendSeries, formatNonBrandDelta } from "../lib/analysis/trend";
 import type { TotalsRow } from "../lib/db";
 
 function totalsRow(overrides: Partial<TotalsRow>): TotalsRow {

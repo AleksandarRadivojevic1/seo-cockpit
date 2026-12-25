@@ -7,8 +7,10 @@ import { Grid } from "./charts/grid";
 import { ChartTooltip } from "./charts/tooltip";
 import { XAxis } from "./charts/x-axis";
 import { YAxis } from "./charts/y-axis";
+import { tooltipRows } from "../lib/chartTooltip";
 
 const CLICKS_STROKE = "oklch(0.74 0.15 165)";
+const TOOLTIP_ROWS = tooltipRows([{ key: "clicks", label: "Clicks", color: CLICKS_STROKE }]);
 
 export interface PortfolioPoint {
   date: string;
@@ -40,14 +42,14 @@ export default function PortfolioTrend({ data }: PortfolioTrendProps) {
         aspectRatio=""
         className="h-full"
         data={data}
-        margin={{ top: 16, right: 16, bottom: 28, left: 40 }}
+        margin={{ top: 20, right: 16, bottom: 32, left: 44 }}
         status="ready"
         xDataKey="date"
       >
         <Grid horizontal />
         <XAxis />
         <YAxis numTicks={4} />
-        <ChartTooltip />
+        <ChartTooltip rows={TOOLTIP_ROWS} />
         <Area
           curve={curveMonotoneX}
           dataKey="clicks"

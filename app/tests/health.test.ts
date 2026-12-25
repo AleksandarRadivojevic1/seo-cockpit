@@ -271,6 +271,36 @@ describe("HealthPanel", () => {
     expect(html).not.toMatch(/not running/i);
   });
 
+  it("is one line while every site is fine, naming none of them", () => {
+    const html = render(healthyRuns());
+
+    expect(html).toContain("all 2 sites ok");
+    expect(html).not.toContain("Alexrad");
+    expect(html).not.toContain("<li");
+  });
+
+  it("names only the sites with a problem", () => {
+    const html = render([
+      run({ site: SITE_A, status: "failed", error: "GSC 403" }),
+      run({ site: SITE_B }),
+    ]);
+
+    expect(html).toContain("1 of 2 sites failing");
+    expect(html).toContain("Alexrad");
+    expect(html).not.toContain("Skedio");
+  });
+
+  it("does not say every site is ok above one whose speed data is missing", () => {
+    const html = render([
+      run({ site: SITE_A, status: "success", error: "cwv: PSI timed out" }),
+      run({ site: SITE_B }),
+    ]);
+
+    expect(html).toContain("CWV failed");
+    expect(html).toContain("1 of 2 sites incomplete");
+    expect(html).not.toContain("sites ok");
+  });
+
   it("names the missed slot and dates it from the slot, not the grace deadline", () => {
     // At 09:48 the 03:00 slot was 6h ago, while hoursOverdue (measured from
     // the 05:00 grace deadline) is 4.8. Reporting the latter as "missed Nh

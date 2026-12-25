@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import BackLink from "../../../components/BackLink";
 import LeadDemoPanel from "../../../components/LeadDemoPanel";
 import LeadEditor from "../../../components/LeadEditor";
 import { Button } from "../../../components/ui/button";
@@ -17,12 +17,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-col gap-1">
-        <Link href="/leads" className="text-xs text-muted-foreground hover:text-foreground">
-          ← Back to leads
-        </Link>
+      <header className="flex flex-col gap-2">
+        <BackLink href="/leads">Back to leads</BackLink>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">{lead.business}</h1>
+          <h1 className="text-xl font-semibold text-foreground">{lead.business}</h1>
           <form action={markContactedAction} className="flex items-center gap-3">
             <input type="hidden" name="id" value={lead.id} />
             <span className="text-xs text-muted-foreground">
